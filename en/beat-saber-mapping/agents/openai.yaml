@@ -1,0 +1,4 @@
+interface:
+  display_name: "Beat Saber Mapping"
+  short_description: "Map music, trace Tech swings and stage readable effects"
+  default_prompt: "$beat-saber-mapping Listen to the track, compare hand roles and stage ideas for the same phrase, then build the chosen arrangement. Guide Tech turns with arcs. Keep the viewpoint fixed unless I approve movement. Verify timing, visibility and packaging before delivery."

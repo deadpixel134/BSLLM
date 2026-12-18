@@ -1,0 +1,28 @@
+# 완성한 맵을 PC에 자동 설치하기
+
+**전곡과 수정본은 [완성본 검사](checks.md)를 마치면 같은 작업에서 바로 설치해.** 별도 설치 질문은 생략해. 이번 작업에서 설치를 제외했거나 파일만 요청했으면 그 범위를 지켜. 설계·비교·분석, 편집 중인 조각이나 이전 곡의 ZIP은 설치하지 마. 시범본은 전곡과 분리해. 사용자가 시범 설치도 원하면 전곡을 덮지 않는 별도 폴더에 넣어.
+
+## 어느 폴더에 넣을까
+
+- 설치 대상은 실제로 사용하는 Windows 게임 폴더를 확인한 뒤 `--game-root`로 지정해. BSManager가 여러 버전의 [CustomLevels](https://bsmg.wiki/pc-modding.html)를 공유하면 실제 연결 대상을 확인해 한 번만 설치해. 대상이 불분명하면 먼저 물어봐.
+- 새 맵은 곡과 판본이 구분되는 고유 폴더명을 골라. 수정은 작업 기록에서 같은 판본의 설치 폴더와 이전 해시를 찾아. 기존 맵과 곡명이 같아도 다른 편곡·난이도판·개인 수정본을 덮지 마. 다른 판본을 따로 남길 때는 ZIP 이름과 설치 폴더를 둘 다 구분해.
+- [Info.dat](https://bsmg.wiki/mapping/map-format/info.html)와 오디오·표지·모든 난이도·조명·선택한 연출 파일이 ZIP 최상단에 있는지 확인해. 검증한 게임용 파일만 넣고 소스·문서·다른 ZIP·설치 도구·모드 DLL은 빼. 필수 모드의 설치 상태를 확인하고 빠진 항목을 보고해. 게임이나 모드 설치·설정 변경·게임 실행·외부 게시는 자동 설치에 포함되지 않아.
+
+## 설치와 재검사
+
+Windows의 스킬 폴더에서 [install_map.py](../scripts/install_map.py)를 실행해. 아래 값은 예시야. 실제 검증한 ZIP과 해당 판본의 폴더명으로 바꿔. ZIP 검사 시점에 SHA-256을 기록해 두고 설치에 같은 값을 써.
+
+~~~powershell
+$game = 'C:\Games\Beat Saber'
+$package = 'C:\Maps\Song - Artist (Tech).zip'
+$folder = 'Song - Artist (Tech)'
+$verifiedHash = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash
+python -B -X utf8 scripts/install_map.py $package --game-root $game --folder $folder --sha256 $verifiedHash
+if ($LASTEXITCODE -ne 0) { throw '맵 설치 결과를 확인하세요.' }
+python -B -X utf8 scripts/install_map.py $package --game-root $game --folder $folder --sha256 $verifiedHash --check
+~~~
+
+- 게임 실행 중에는 강제 종료하지 않고 종료를 기다려. 기다리는 동안 변경된 파일은 다시 검증해. 설치가 끝날 때까지 진행 상황을 확인해. 중단됐으면 종료 후 같은 명령으로 이어 가. 설치 완료 전에는 성공으로 보고하지 마.
+- 첫 설치와 갱신은 ZIP 옆의 `<파일명>.zip.installed.json`에 실제 대상·ZIP과 파일별 SHA-256·백업 위치를 기록해. 같은 경로로 다시 만들 때 이 기록을 보존해. 이전 작업에서 만든 맵이나 ZIP 이름이 바뀐 갱신은 첫 명령에 `--previous "이전.zip"` 또는 `--previous "이전설치.json"`을 추가해. JSON에는 실제 경로 `folder`와 파일별 SHA-256 사전 `files`가 필요해.
+- 기존 설치본이 이전 기록과 모두 일치할 때만 교체해. 기존 폴더 전체는 실제 `CustomLevels`와 같은 상위 폴더의 `CodexMapBackups`에 보존해. 교체 검사가 실패하면 이전 폴더를 복구해. 일치하지 않는 파일이 있으면 작업 기록과 수동 변경을 먼저 대조해. 현재 파일로 이전 기록을 꾸며 통과시키지 마.
+- 첫 명령에서 `installed`, `updated`, `already_installed` 중 하나를 확인해. `--check` 재검사에서 `already_installed`와 예상한 설치 경로·해시를 확인해. `would_install`과 `would_update`는 설치 전 상태야. 최종 답변에 설치한 판본, 실제 폴더, 검증한 해시와 백업 위치를 남겨. 게임 내 표시·플레이 확인은 실제로 한 범위만 밝혀.

@@ -1,0 +1,26 @@
+{
+  "prefix": "verseA",
+  "origin_m": [0, 0, 0],
+  "settings": {
+    "eye": 1.5,
+    "lane": [-12, -12, 12, 6],
+    "hud": [[-20, -11.1, -12, 4.8], [10.9, -7.2, 20.8, 7]],
+    "hud_depth": 7,
+    "spawn_depth": 11,
+    "view": [-48, -28, 48, 29],
+    "flat_view": [-29, -18, 29, 20]
+  },
+  "windows": [
+    {"beats": [32, 34], "notes": [[-4, -4, 4, 4]]},
+    {"beats": [34, 36], "notes": [[-9, -3, -6, 3], [6, -3, 9, 3]]},
+    {"beats": [36, 38], "notes": [[-3, -2, 3, 3]], "block": [[-8, 11, 8, 15]]},
+    {"beats": [38, 40], "notes": []}
+  ],
+  "cues": [
+    {"id": "lead", "beats": [32, 33, 35], "zone": "subject", "shape": "bars", "size": [11, 8], "rgb": [0.19, 0.56, 0.82]},
+    {"id": "answer", "beats": [32.5, 33, 34], "zone": "response", "side": "both", "stagger": 0.75, "shape": "spark", "size": [4, 4], "rgb": [0.98, 0.47, 0.25]},
+    {"id": "gap", "beats": [34, 35, 36], "zone": "center", "shape": "frame", "rgb": [0.18, 0.65, 0.55]},
+    {"id": "rush", "beats": [36, 36.75, 38], "zone": "lower", "side": "both", "anchor": [23, -4], "size": [0.38, 0.38], "shape": "streak", "rgb": [0.24, 0.6, 0.92]},
+    {"id": "return", "beats": [38, 39, 40], "zone": "subject", "shape": "frame", "size": [11, 8], "rgb": [0.19, 0.56, 0.82]}
+  ]
+}
