@@ -1,0 +1,58 @@
+{
+  "schema": 3,
+  "eye_m": 1.5,
+  "clearance_deg": 1.5,
+  "fallback_hud_depth_m": 7,
+  "fallback_notes_deg": [-12, -12, 12, 6],
+  "fallback_hud_deg": [[-20, -11.1, -12, 4.8], [10.9, -7.2, 20.8, 7]],
+  "zones": {
+    "subject": {
+      "anchors": [[0, 9], [0, 12]], "size": [18, 13], "travel": [0.75, 0.75], "zoom": 1.1,
+      "depth_m": 12, "relative_to": "top",
+      "core": [0.2, 0.34, 0.8, 0.82]
+    },
+    "response": {
+      "anchors": [[10, 6], [10, 11]], "size": [8, 8], "travel": [0.35, 0.5], "zoom": 1.1,
+      "depth_m": 10, "mirror": true, "relative_to": "edge",
+      "core": [0.25, 0.3, 0.75, 0.8]
+    },
+    "lateral": {
+      "anchors": [[16, 8]], "size": [12, 14], "travel": [0.35, 0.75], "zoom": 1.1,
+      "depth_m": 10, "mirror": true, "relative_to": "edge",
+      "core": [0.24, 0.65, 0.76, 0.94]
+    },
+    "far": {
+      "anchors": [[0, 3.5]], "size": [11, 16], "travel": [0.25, 0.25], "zoom": 1.04,
+      "depth_m": 15, "core": [0.08, 0.55, 0.92, 1]
+    },
+    "headline": {
+      "anchors": [[0, 9], [0, 13]], "size": [26, 8], "travel": [0, 0], "zoom": 1,
+      "depth_m": 11, "relative_to": "top"
+    },
+    "center": {
+      "anchors": [[0, 0]], "size": [4.5, 3.5], "travel": [1, 1], "zoom": 1.1,
+      "depth_m": 12
+    },
+    "upper": {
+      "anchors": [[0, 12]], "size": [5.5, 4], "travel": [0.5, 1.25], "zoom": 1.15,
+      "depth_m": 14
+    },
+    "caption": {
+      "anchors": [[0, 12]], "size": [17, 2.5], "travel": [0, 0.5], "zoom": 1.05,
+      "depth_m": 14
+    },
+    "side": {
+      "anchors": [[19, 0], [19, 14.5]], "size": [7, 8], "travel": [1, 1], "zoom": 1.1,
+      "depth_m": 9, "mirror": true, "purpose": "ambient",
+      "fallback": {"size": [7, 7], "travel": [0.5, 0.75], "zoom": 1.05}
+    },
+    "outer": {
+      "anchors": [[31, 12]], "size": [1, 1], "travel": [0, 0], "zoom": 1,
+      "depth_m": 12, "near_ratio": 0.6, "mirror": true, "purpose": "ambient"
+    },
+    "lower": {
+      "anchors": [[31, -5]], "size": [1, 1], "travel": [0, 0], "zoom": 1,
+      "depth_m": 12, "near_ratio": 0.6, "mirror": true, "purpose": "ambient"
+    }
+  }
+}

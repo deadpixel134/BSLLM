@@ -1,0 +1,15 @@
+# Listen before placing notes
+
+## Source and timing
+
+Use an authorized local file when available. For a video link, offer a download for reference before listening. If yt-dlp is unavailable, ask before installing it. A refusal still permits working with supplied audio. Keep the source edit, reference video and packaged audio distinct. Record version, duration, start trim, padding and sample rate. When listening is unavailable, identify the missing material and limit conclusions to what was actually inspected.
+
+Listen from the pickup through the decay. Mark changes in pulse, singer, register, accompaniment, syncopation and density. Log the original timestamp of a hook, a sparse phrase and the fastest sustained passage. Compare the video for gestures, cuts, repeated silhouettes and camera movement. Use a detail only if it can be expressed legibly in the target environment.
+
+Locate multiple downbeats by ear and inspect the transients around them. A vocal consonant may lead the drum. Keep that offset when it carries the rhythm. At constant tempo, elapsed seconds equal the beat difference times 60 divided by BPM. Across changes, integrate the segments separately. Distinguish meter changes from tempo changes. Check the start, every transition and the last chorus against the encoded audio. A constant error suggests the time origin. Increasing drift suggests tempo or a mismatched edit.
+
+## Arrangement pass
+
+After the brief, build one row per bar or pickup. Record beat range, source time, lead sound, secondary sound, rests, left and right roles, entry, exit and light cue. Establish the pulse before subdividing. Start with the hook's most recognizable accents. Give intended breaths real space. Keep the final hit off the loading and results transitions. Recheck the entire song after changing an offset.
+
+Build the chart in a working copy. Compare authored and generated sections before integrating them. Reuse a motif when its sound returns. Use the change in melody, instrument or phrasing to justify the variation. Track exceptions such as a slow slider, crossover or sustained reach explicitly. Preserve existing color schemes, point definitions, tracks and manual edits outside the selected passage.

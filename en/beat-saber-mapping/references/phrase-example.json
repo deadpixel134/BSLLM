@@ -1,0 +1,22 @@
+[
+  {
+    "sound": "Call and echo A",
+    "hand": "R",
+    "beats": [0, 0.5, 1, 1.5, 2.5, 4, 4.5, 5, 5.5, 6.5]
+  },
+  {
+    "sound": "Pulse A",
+    "hand": "L",
+    "beats": [0, 1, 2, 3, 4, 5, 6, 7]
+  },
+  {
+    "sound": "Call and echo B",
+    "hand": "L",
+    "beats": [8, 8.5, 9, 9.5, 10.5, 12, 12.5, 13, 13.5, 14.5]
+  },
+  {
+    "sound": "Pulse B",
+    "hand": "R",
+    "beats": [8, 9, 10, 11, 12, 13, 14, 15]
+  }
+]
