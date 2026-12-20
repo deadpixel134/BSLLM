@@ -19,3 +19,7 @@ python -B scripts/flow_review.py Song.zip --member ExpertPlus.dat --start 32 --e
 ```
 
 Replace the example HJD with the value for the target difficulty and modifiers. The angle filter flags candidates. Resolve each by playing or inspecting the actual phrase. Preserve deliberate choreography and document exceptions. No count from this tool proves ranking eligibility or estimates stars.
+
+## Compare the entire movement
+
+Use [body routes](outer-flow.md) to compare both hands across a side phrase and [diagonal context](diagonal-context.md) to inspect its entries and exits in milliseconds. Include the next phrase and the first recovery after a repeated run. A stable vertical axis helps a player read a rapid burst. When reviewing a successful replay, keep its timing and center of movement while testing a smaller directional correction.

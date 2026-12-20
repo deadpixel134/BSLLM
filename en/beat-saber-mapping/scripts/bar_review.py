@@ -10,7 +10,8 @@ from zipfile import BadZipFile, ZipFile
 ARROWS = "↑↓←→↖↗↙↘•"
 
 
-def read_chart(path, member):
+def read_data(path, member):
+    """Read one difficulty from disk or a ZIP. Callers check the supported version."""
     if member:
         with ZipFile(path) as archive:
             if archive.namelist().count(member) != 1:
@@ -20,7 +21,11 @@ def read_chart(path, member):
         if path.suffix.lower() == ".zip":
             raise ValueError("Specify the difficulty file in the ZIP with --member.")
         raw = path.read_bytes()
-    chart = json.loads(raw.decode("utf-8-sig"))
+    return json.loads(raw.decode("utf-8-sig"))
+
+
+def read_chart(path, member):
+    chart = read_data(path, member)
     if not (isinstance(chart, dict) and str(chart.get("version", "")).startswith("3.")
             and isinstance(chart.get("colorNotes"), list)):
         raise ValueError("Expected a v3 difficulty containing colorNotes.")

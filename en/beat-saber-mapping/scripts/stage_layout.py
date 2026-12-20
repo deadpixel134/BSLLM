@@ -40,6 +40,32 @@ def conflicts(a, b, pad):
                 a[3]+pad < b[1] or b[3]+pad < a[1])
 
 
+def front_panels(bounds_m, z_near, z_far, panels, hud_depth):
+    """Return possible frontal overlaps. No HUD padding, no blocking of rear art.
+    For fixed XY extrusions intersect each panel's projection cone with the actual
+    portion of the path at or in front of the panel. Coordinates are eye-relative.
+    """
+    if hud_depth is None:
+        return None
+    x0,y0,x1,y1 = bounds_m
+    hits = []
+    for i, panel in enumerate(panels):
+        lo, hi = z_near, min(z_far, hud_depth)
+        left, bottom, right, top = map(slope, panel)
+        # At one common depth, all four separating half-spaces must hold.
+        for m, n in ((left,x1),(-right,-x0),(bottom,y1),(-top,-y0)):
+            if m > 0:
+                hi = min(hi,n/m)
+            elif m < 0:
+                lo = max(lo,n/m)
+            elif n < 0:
+                lo, hi = 1, 0
+                break
+        if lo <= hi:
+            hits.append(i)
+    return hits
+
+
 def box(items):
     if not (-90 < items[0] < items[2] < 90 and -90 < items[1] < items[3] < 90):
         raise ValueError("Expected left bottom right top within (-90,90) degrees")
@@ -48,6 +74,27 @@ def box(items):
 
 def rounded(values):
     return [round(x, 4) for x in values]
+
+
+def landscape_band(bounds, depth, drift, seconds, *, eye=1.5):
+    """Minimum plane covering an angular band throughout a linear horizontal pan.
+
+    drift is signed total world displacement in metres, independent of scale.
+    Keep terrain, skyline and near detail on separate planes. This gives scenery
+    coverage only. Test individual visible edges against incoming cues separately.
+    """
+    if len(bounds) != 4 or not all(isfinite(v) for v in (*bounds, depth, drift, seconds, eye)):
+        raise ValueError("Use four finite angles and finite distances, time and eye height")
+    if min(depth, seconds, eye) <= 0:
+        raise ValueError("Use positive depth, duration and eye height")
+    left, bottom, right, top = (depth*slope(v) for v in box(bounds))
+    # The trailing edge must still cover the requested band at the end of the pan.
+    width = right-left + abs(drift)
+    x, y = (left+right-drift)/2, eye+(bottom+top)/2
+    return dict(size_m=[width, top-bottom],
+                path_m=[[x,y,depth], [x+drift,y,depth]], seconds=seconds,
+                speed_at_center_deg_s=degrees(abs(drift)/(seconds*depth)),
+                extends_below_floor=eye+bottom < 0)
 
 
 def core_axis(lo, hi, portions):
@@ -100,6 +147,13 @@ def layout(args, data):
     eye = data["eye_m"] if args.eye is None else args.eye
     depth = cfg["depth_m"] if args.depth is None else args.depth
     ratio = cfg.get("near_ratio", 1)
+    end = getattr(args, "end_depth", None)
+    if end is not None:
+        if args.zone != "tunnel" or not 0 < end < depth:
+            raise ValueError("Use 0 < end-depth < depth with tunnel only")
+        ratio = end/depth
+    if args.zone == "tunnel" and (any(args.travel or ()) or args.zoom not in (None, 1)):
+        raise ValueError("Tunnel paths keep X, Y and physical size fixed")
     pad = data["clearance_deg"] if args.pad is None else args.pad
     purpose = getattr(args, "purpose", None) or cfg.get("purpose", "detail")
     source = getattr(args, "from_depth", None)
@@ -114,7 +168,7 @@ def layout(args, data):
     nearest = depth*ratio
     behind = spawn is not None and nearest > spawn
     if args.left and not cfg.get("mirror"):
-        raise ValueError("--left is for response, lateral, side, outer or lower")
+        raise ValueError("--left requires a mirrorable zone such as focus or side")
     lane = getattr(args, "lane", None)
     if lane is not None:
         lane = box(lane)
@@ -128,6 +182,11 @@ def layout(args, data):
     if args.quiet and args.notes:
         raise ValueError("--quiet removes the note mask, so omit --notes")
     notes = [box(mask) for mask in args.notes or []]
+    depths = getattr(args, "note_depths", None)
+    if depths is None:
+        depths = [spawn] * len(notes)
+    if len(depths) != len(notes) or any(v is not None and (not isfinite(v) or v <= 0) for v in depths):
+        raise ValueError("Supply one positive far-face depth per note rectangle")
     panels = [box(mask) for mask in args.hud or data["fallback_hud_deg"]]
     # HUD panels describe framing. Only explicitly reserved areas block placement.
     masks = [(f"block[{i}]", box(mask)) for i, mask in enumerate(args.block or [])]
@@ -166,16 +225,42 @@ def layout(args, data):
                 review.append("verify_core_on_art")
         # Screen-space overlap does not imply occlusion or a particular draw order.
         hud_overlaps = [i for i, panel in enumerate(panels) if conflicts(extent, panel, 0)]
+        if not any(travel) and zoom == 1:
+            hud_front = front_panels([depth*v for v in (x0,y0,x1,y1)], nearest, depth, panels, hud_depth)
+        else:
+            # A guide without a concrete path can only provide a conservative screen bound.
+            hud_front = None if hud_depth is None else (list(hud_overlaps) if nearest <= hud_depth else [])
+        if hud_front:
+            review.append("check_hud_front")
+        elif hud_overlaps and hud_front is None:
+            review.append("check_hud_depth")
         risks.extend(name for name, other in masks if conflicts(extent, other, pad))
         if not args.quiet and not notes and conflicts(extent, data["fallback_notes_deg"], pad):
             review.append("check_note_timing")
-        for i, note in enumerate(notes):
-            if conflicts(extent, note, pad):
-                # Foreground notes may cover atmospheric art. Keep a face or lyric legible.
-                if behind and (purpose == "ambient" or not conflicts(focus, note, pad)):
-                    review.append(f"contrast_with_notes[{i}]")
+        contact = []
+        for i, (note, far_face) in enumerate(zip(notes, depths)):
+            if not conflicts(extent, note, pad):
+                continue
+            # An angular margin is not an obstruction. Unknown depth requires
+            # another look, not an automatic shift to a different anchor.
+            tag = f"notes[{i}]"
+            if not conflicts(extent, note, 0):
+                relation = "margin"
+            elif far_face is None:
+                relation = "unknown"
+                review.append("check_depth_" + tag)
+            elif nearest > far_face:
+                relation = "behind"
+                if purpose == "detail" and conflicts(focus, note, 0):
+                    review.append("check_detail_duration_" + tag)
                 else:
-                    risks.append(f"notes[{i}]")
+                    review.append("contrast_with_" + tag)
+                if travel[0] or zoom > 1 or ratio != 1:
+                    review.append("check_moving_edge_with_" + tag)
+            else:
+                relation = "possible_obstruction"
+                risks.append(tag)
+            contact.append(dict(note=i, relation=relation, far_face_m=far_face))
         region = hud_region(focus, panels)
         if region == "unknown":
             review.append("check_hud_framing")
@@ -183,7 +268,7 @@ def layout(args, data):
             close = hud_depth is not None and nearest <= hud_depth
             if close and purpose == "detail":
                 risks.append("near_outside_hud")
-            else:
+            elif close or not cfg.get("peripheral"):
                 review.append("near_outside_hud" if close else "peripheral")
         for name,view in views.items():
             if l < view[0]+pad or bt < view[1]+pad or r > view[2]-pad or tp > view[3]-pad:
@@ -201,9 +286,9 @@ def layout(args, data):
         candidates.append(dict(anchor_deg=rounded([(left+right)/2,(bottom+top)/2]),
             size_deg=rounded([right-left,top-bottom]),
             travel_deg=rounded([tx,ty]) if source is not None else travel, zoom=zoom,
-            hud_region=region, hud_overlaps=hud_overlaps,
+            hud_region=region, hud_overlaps=hud_overlaps, hud_front_overlaps=hud_front,
             behind_hud_plane=nearest > hud_depth if hud_depth is not None else None,
-            review=review, swept_deg=rounded(extent),
+            review=review, note_contacts=contact, swept_deg=rounded(extent),
             core_anchor_deg=core_anchor, core_size_deg=core_size,
             core_swept_deg=rounded(focus) if core else None,
             plane_center_m=rounded([depth*(x0+x1)/2, eye+depth*(y0+y1)/2, depth]),
@@ -236,7 +321,7 @@ def main():
     data = preset()
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("zone", choices=list(data["zones"]))
-    p.add_argument("--left", action="store_true", help="Place response, lateral, side, outer or lower on the left")
+    p.add_argument("--left", action="store_true", help="Place a mirrorable zone, including side_caption, on the left")
     p.add_argument("--lane", nargs=4, type=finite, metavar=("L","B","R","T"),
                    help="Stable projected lane bounds in degrees for subject, headline, response or lateral")
     p.add_argument("--core", nargs=4, type=finite, metavar=("L","B","R","T"),
@@ -246,10 +331,13 @@ def main():
     p.add_argument("--from-depth", type=finite, help="Original plane in metres. Keep world X, Y and physical size")
     p.add_argument("--hud-depth", type=finite, help="Measured side HUD depth in metres")
     p.add_argument("--spawn-depth", type=finite, help="Farthest visible note depth for this time slice, in metres")
+    p.add_argument("--note-depth", dest="note_depths", type=finite, action="append",
+                   help="Far face in metres, one per --notes rectangle in order. Overrides the common depth.")
     p.add_argument("--flat-view", nargs=4, type=finite, metavar=("L","B","R","T"),
                    help="Visible 2D crop from the same viewpoint, in degrees")
     p.add_argument("--eye", type=finite, help="Eye height in metres")
     p.add_argument("--depth", type=finite, help="Forward distance to plane in metres")
+    p.add_argument("--end-depth", type=finite, help="Closest front face of a tunnel cue, in metres")
     p.add_argument("--pad", type=finite, help="Extra angular clearance in degrees")
     p.add_argument("--zoom", type=finite, help="Maximum scale factor about the center")
     for name in ("anchor", "size", "travel"):

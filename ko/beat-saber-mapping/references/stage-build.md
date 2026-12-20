@@ -1,0 +1,35 @@
+# 모드별 제작과 실패 복구
+
+필요한 효과만 골라. [모드와 시안](stage-concepts.md)을 정하고 [작업 사본](stage-tools.md#파일을-만들고-검사하기)에서 한 효과씩 확인해. Unity와 외부 모드가 없어도 [구도 투영](stage-focus.md#일반-python으로-시작하기)은 할 수 있어.
+
+## 무엇을 어느 도구에 맡길까
+
+건반·오선·음표를 쓸 때는 [한 소절의 음과 동작을 맞춰](musical-objects.md#구현과-대조) 봐. [stage_pitch.py](../scripts/stage_pitch.py)는 확인한 음에서 건반 위치와 오선의 줄·칸, 발음과 해제 박을 구하고 실제 출력에서 읽은 값을 비교해. 판정 노트의 행이나 장식 트랙 번호를 음높이로 쓰지 마.
+
+| 표현할 변화 | 구현과 확인 순서 | 실패하면 |
+|---|---|---|
+| 짧은 대답·저역의 복귀 | [기본 조명](https://bsmg.wiki/mapping/basic-lighting.html)에서 환경별로 실제 켜지는 그룹을 하나씩 찾고 시작 색 → 점등 → 소등을 시험해. 순차 점등과 레이저 회전·정지는 별도 이벤트로 검사해. | 이벤트 박스와 구형 그룹이 경쟁하면 같은 채널을 중복 작성하지 마. 다른 그룹이나 단순한 면으로 전달해. |
+| 같은 공간의 빛·외곽선·안개 | [환경 편집](https://heck.aeroluna.dev/environment/environment/)으로 정확한 대상과 연결한 뒤 [조명](https://heck.aeroluna.dev/items/events/)에서 ID·색·순서·간격을 확인해. [AnimateComponent](https://heck.aeroluna.dev/animation/additional-events/)의 BloomFogEnvironment는 대상 환경의 실제 초기값을 확인하고 끝에서 복귀시켜. | 환경명만으로 조명 번호·안개 초깃값을 추정하지 마. 타깃이 없거나 초기값을 모르면 해당 효과를 빼고 명암으로 대체해. |
+| 짧게 지나가는 선·다시 모이는 물체 | [비판정 물체](https://heck.aeroluna.dev/items/objects/)와 [경로](https://heck.aeroluna.dev/animation/properties/)를 사용해. 준비 키는 출현 전에 보내고 실제 점프 시간·박·수명을 분리해. 부모 트랙은 반복 배치할 장식에만 연결하고 변환 전후의 중심과 끝점을 대조해. | `AssignTrackParent`의 `worldPositionStays`, 좌표 단위, 상속 순서와 중복 변환을 확인해. 부모와 자식에 같은 이동을 주지 마. 실패하면 각 자식에 독립 경로를 써. |
+| 지형·바람·재질·공간의 개방 | Unity에서 지형·입자·짧은 주변 애니메이션을 만들고 [Vivify 명령](https://heck.aeroluna.dev/vivify/events/)에서 생성·재질 제어·퇴장을 정해. 같은 소절의 짧은 획은 별도 Noodle 트랙에 맡겨. | 프리팹은 더 일찍 만들되 보이지 않게 두고, 새 공간은 필요한 음에 노출해. 부하가 크면 입자·화면 효과부터 덜어. |
+| 문장과 상징물 | 문장 전체를 읽게 두고 [따로 짚을 이유가 있는 범위](stage-direction.md#가사를-읽을-시간을-남겨)에만 효과를 연결해. | 강조가 비었으면 기본 재질·배율을 쓰고 밑줄과 개별 지연 생성을 건너뛰어. 이전 줄의 트랙·색·크기를 재사용하기 전에 초기화해. [한글 시험 도구](../scripts/stage_lettering.py)에서는 `delayed=None`을 유지해. |
+
+기본 조명 그룹을 하나씩 켰다 끄고 좌우 레이저를 각각 회전·정지시켜. 구조물을 숨기기 전과 후에 같은 구간으로 대조해. 부모를 통한 장식 회전, 안개 상속과 Cinema 크기도 대상 환경에서 검토해. [구조물과 조명](stage-focus.md)의 연결 확인과 실제 렌더 결과를 구분해.
+
+트랙이 있다는 것만으로 Noodle의 움직임이라고 부르지 마. 같은 이름이 어떤 대상에 붙고 위치·회전·크기·투명도가 실제로 달라지는지 추적해. 노트 점프값만 바뀌면 배경의 근거에서 빼. 모드 조합 시험은 각 층을 켠 상태, 하나씩 끈 상태, 둘 다 끈 상태를 같은 시각으로 대조해. 비교용으로 일부를 뺀 사본을 최종본으로 혼동하지 마.
+
+## Unity에서 Windows 번들 만들기
+
+1. [Vivify 준비 문서](https://heck.aeroluna.dev/vivify/getting-started-with-vivify/)에서 대상 게임과 모드에 맞는 Unity 버전과 빌드 대상을 확인해. 게임과 분리한 Built-in Render Pipeline 프로젝트에서 작업해. 다른 플랫폼의 번들은 해당 환경에서 다시 검증해.
+2. 예를 들어 배경 메시, 루프와 두 입자계를 프리팹으로 묶고 에디터 코드는 번들에서 제외해. 입자의 고개 기울기 추종을 끄고 속도·수량 상한·난수 시드를 확인해. 가사처럼 정확한 타이밍이 필요한 변화는 곡 시간으로 제어해.
+3. [Unity 양안 셰이더 지침](https://docs.unity3d.com/2021.3/Documentation/Manual/SinglePassInstancing.html)에 맞춰 인스턴스 ID와 눈별 출력 매크로를 확인해. 화면 텍스처는 눈별 배열 샘플링을 검토해. 빌드에서 실제로 필요한 셰이더 변형이 제거되지 않았는지 번들을 다시 열어 확인해.
+4. **색과 발광 입력을 따로 검사해.** 투명 지형에서 색이 맞아도 알파가 커지면 발광이 강해질 수 있어. 빈 배경과 이미 빛이 있는 배경에 각각 두 번 그린 뒤 소멸 시점까지 RGBA를 확인해. 알파를 보존해야 하는 재질은 RGB만 쓰는 방법을 비교해. 전역 발광 설정을 바꾸지 마.
+5. 프리팹과 제어할 재질을 **같은 번들의 명시적 엔트리**로 만들어. 빌드 후 [Unity의 CRC 조회](https://docs.unity3d.com/2021.3/Documentation/ScriptReference/BuildPipeline.GetCRCForAssetBundle.html)로 CRC를 얻고 파일 SHA-256과 구분해. `AssetBundle.LoadFromFile`로 CRC를 넣어 다시 열어. 엔트리 경로·재질 참조 동일성·셰이더 지원·속성명과 타입·애니메이션 길이·기본 상태를 검사해. 번들을 다시 빌드하면 Info와 증거 파일도 같은 바이트 기준으로 갱신해.
+6. v2 Info의 `_customData._assetBundle._windows2021`에 실제 CRC를 쓰고 Windows 파일명은 `bundleWindows2021.vivify`로 맞춰. 곡의 다른 메타데이터를 보존해. 대상 난이도별 요구 사항을 합치고, 고유 ID로 `InstantiatePrefab` → `SetMaterialProperty` → 원래 값으로 복귀 → `DestroyObject`를 순서대로 넣어. 끝을 넘어가는 속성 애니메이션, 재사용한 재질의 다음 장면 오염, 잔류 입자를 확인해.
+7. 예를 들어 101.75초에 준비하고 102초부터 드러내. 111초에는 조명과 재질을 바꾸고 129.97초까지 숨긴 뒤 130초에 정리해. 아래 예시의 `--proof`에는 새로 만든 번들의 실제 검증 자료를 넣어. 확인하지 않은 성공 플래그를 쓰지 마.
+
+```text
+python -B -X utf8 scripts/stage_audit.py "A/before/ExpertPlusStandard.dat" "A/ExpertPlusStandard.dat" --proof "A/bundle-check.json" --end 130
+```
+
+이 검사기의 Vivify 범위는 **한 프리팹, 본체와 입자용 두 재질, 0으로 돌아오는 Float 속성, `_Presence`를 쓰는 예제 규약**이야. 다른 구조는 해당 번들의 참조·타입과 정리를 별도 검사하고 [ZIP 구성](checks.md#vivify와-noodle-extensions-확인하기)도 확인해. 데이터, 좌표, Unity 로드, 오프라인 투영, 실제 게임, HMD에서 어디까지 확인했는지 밝혀.

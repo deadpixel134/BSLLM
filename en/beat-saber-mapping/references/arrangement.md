@@ -13,3 +13,9 @@ Locate multiple downbeats by ear and inspect the transients around them. A vocal
 After the brief, build one row per bar or pickup. Record beat range, source time, lead sound, secondary sound, rests, left and right roles, entry, exit and light cue. Establish the pulse before subdividing. Start with the hook's most recognizable accents. Give intended breaths real space. Keep the final hit off the loading and results transitions. Recheck the entire song after changing an offset.
 
 Build the chart in a working copy. Compare authored and generated sections before integrating them. Reuse a motif when its sound returns. Use the change in melody, instrument or phrasing to justify the variation. Track exceptions such as a slow slider, crossover or sustained reach explicitly. Preserve existing color schemes, point definitions, tracks and manual edits outside the selected passage.
+
+## Preserve the identity of a harder arrangement
+
+When a vocal line leaves room, let the drums, bass, riff or lead carry a complete phrase. Rest if those parts rest too. Match the same recording and timeline to an additional selectable difficulty in the existing song. Preserve the original difficulty. Use a valid free slot and an appropriate custom label for an extra variant such as `Expert++`. Check names, requirements and characteristic bindings in the package. Avoid creating another listing solely to change difficulty.
+
+When the drop is the musical peak, try the [drop workflow](drop-rhythm.md). For a new or replaced soundtrack apply the [audio check](audio-levels.md) after settling trim, silence and tail length.

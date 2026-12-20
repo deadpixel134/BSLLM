@@ -10,3 +10,17 @@
 ## Difficulty labels
 
 Keep the credited artist, title and mapper in their own fields. Use the song's real subtitle only where appropriate. A characteristic is a selectable mode. A difficulty is a slot inside that mode. Tech is a play style. For v2 metadata use a valid base slot such as `ExpertPlus` with its correct rank, then set `_customData._difficultyLabel` to `Tech` on the difficulty. When a characteristic exclusively contains that chart, its own `_customData` can hold `_characteristicLabel` and `_characteristicIconImageFilename`. Include the named icon and check [SongCore](https://github.com/Kylemc1413/SongCore) support and settings. The hover hint, tab icon and difficulty button are distinct. Web and unmodded clients may show the base slot. Document how to find Tech in the description.
+
+## Compare the finished chart
+
+Use compatible definitions for the estimate and the final count. For each difficulty, count playable notes in the agreed duration, then find the busiest sliding five seconds and record its timestamp. Describe grouping and exclusions. Compare a new BeatLeader estimate only when supported by evidence. Label estimates, model output and official ratings separately.
+
+```sh
+python -B scripts/difficulty_gap.py --average 4 5 900 200 --peak 7 9 41 --stars 6 7 --estimate 6.2 6.9
+```
+
+The [range comparison](../scripts/difficulty_gap.py) reads numeric inputs. A completed estimate overlapping the agreed interval has zero gap. For an outside result, measure the distance to the nearest boundary as a percentage of that boundary. A gap of **10% or more** on either side calls for a choice to keep, raise or lower the difficulty. Recommend keeping natural movement first. Never fill a rest or force a wrist turn to meet a number. If a revision is chosen, offer two or three feasible options where possible, showing the retained signature, changed movement and expected range. Apply the selected scope and check it again. Do not repeat a settled decision.
+
+## Stage and sound
+
+For each binding, compare [the jump and pre-jump approach](stage-readability.md). Inspect [environment selectors and light routing](stage-focus.md#keep-the-lights-and-lasers) and verify readability during the brightest event. Compare the package with its baseline. Inspect the [audio](audio-levels.md) in the actual ZIP. For a stage-only change verify the original audio hash. Reopen each chart after export and record what still needs a game or headset check.

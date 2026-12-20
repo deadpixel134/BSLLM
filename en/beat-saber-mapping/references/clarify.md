@@ -10,3 +10,9 @@ Ask a question only when the answer changes the result. Retrieve known constrain
 - Compare a short proof with full-song work only if the choice is open. For full-song delivery, validate the chosen phrases in the final export.
 
 Save a confirmed brief with its recording, source times, musical roles, selected stage treatment, fixed elements, exclusions, deliverables and validation criteria under the project's `docs/intent/` if appropriate. Keep project details out of the installed skill. Follow any agreed session boundary.
+
+## Set a range after hearing the phrase
+
+Start with movement and a short rhythmic sketch. Explain how a representative section and the full-song plan support the estimated average notes per second (NPS), busiest five-second NPS and, when evidence permits, BeatLeader star range for each variant. Once the user chooses a direction, narrow the ranges in the next question. Identify any weak estimate or leave it open. A comparable rated chart needs similar duration, hand gaps, recovery, travel and rotation. Density alone cannot predict a rating.
+
+Respect an already specified target. Keep breaths and useful gestures even when the resulting density differs. For difficulty requests, preserve the signature choreography by default. Explain feasible changes and get the chosen scope before applying a material redesign. [Compare the finished chart](checks.md#compare-the-finished-chart) before installation.
