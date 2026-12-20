@@ -1,0 +1,26 @@
+{
+  "prefix": "lightPass",
+  "origin_m": [0, 0, 0],
+  "settings": {
+    "eye": 1.5,
+    "lane": [-12, -12, 12, 6],
+    "hud": [[-20, -11.1, -12, 4.8], [10.9, -7.2, 20.8, 7]],
+    "hud_depth": 7,
+    "spawn_depth": 11,
+    "view": [-48, -32, 48, 32],
+    "flat_view": [-29, -18, 29, 20]
+  },
+  "windows": [
+    {"beats": [32, 33], "notes": [[-4, -2, 4, 2]]},
+    {"beats": [33, 34], "notes": [[-3, -2, 3, 2]]},
+    {"beats": [34, 35], "notes": [[-6, -2, 6, 2]]}
+  ],
+  "cues": [
+    {"id": "kick", "zone": "tunnel", "shape": "streak", "side": "both",
+     "beats": [32, 33.75, 34], "length": 1.5, "rgb": [0.18, 0.75, 1]},
+    {"id": "hatHigh", "zone": "tunnel", "shape": "particle", "side": "both",
+     "beats": [32.25, 34, 34.25], "anchor": [2.6, 1.6], "size": [0.09, 0.09], "rgb": [1, 0.58, 0.18]},
+    {"id": "hatLow", "zone": "tunnel", "shape": "particle", "side": "both",
+     "beats": [32.5, 34.25, 34.5], "anchor": [2.6, -1.6], "size": [0.09, 0.09], "rgb": [1, 0.58, 0.18]}
+  ]
+}

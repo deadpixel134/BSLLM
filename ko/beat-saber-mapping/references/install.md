@@ -1,6 +1,6 @@
 # 완성한 맵을 PC에 자동 설치하기
 
-**전곡과 수정본은 [완성본 검사](checks.md)를 마치면 같은 작업에서 바로 설치해.** 별도 설치 질문은 생략해. 이번 작업에서 설치를 제외했거나 파일만 요청했으면 그 범위를 지켜. 설계·비교·분석, 편집 중인 조각이나 이전 곡의 ZIP은 설치하지 마. 시범본은 전곡과 분리해. 사용자가 시범 설치도 원하면 전곡을 덮지 않는 별도 폴더에 넣어.
+**전곡과 수정본은 [완성본 검사](checks.md)를 마치면 같은 작업에서 바로 설치해.** [10% 이상 차이에 대한 선택](checks.md#패턴-완성-후-예상-범위와-비교하기)이나 [난이도 수정안 승인](checks.md#난이도를-바꾸기-전에-수정안-확인받기)을 기다리는 동안에는 설치하지 마. 별도 설치 질문은 생략해. 이번 작업에서 설치를 제외했거나 파일만 요청했으면 그 범위를 지켜. 설계·비교·분석, 편집 중인 조각이나 이전 곡의 ZIP은 설치하지 마. 시범본은 전곡과 분리해. 사용자가 시범 설치도 원하면 전곡을 덮지 않는 별도 폴더에 넣어.
 
 ## 어느 폴더에 넣을까
 
@@ -10,6 +10,8 @@
 
 ## 설치와 재검사
 
+새 맵·음원 교체는 **설치 전 최종 ZIP과 설치 후 해당 폴더**에 [본편 음량 검사](audio-levels.md)를 실행해. 채보·연출만 수정한 경우에는 기존 음원과 해시가 같은지 확인해. 음량만 바꿀 때는 최신 설치본의 `Info.dat`가 가리키는 본편 하나만 교체해. ZIP과 설치 경로에서 나머지 모든 파일이 최신 설치 기록과 같은지 해시로 확인해. 설치된 음원과 검증한 ZIP 속 음원의 해시가 같으면 [전후 비교 결과](audio-levels.md#같은-곡의-조정-전후-비교)를 그대로 쓸 수 있어.
+
 Windows의 스킬 폴더에서 [install_map.py](../scripts/install_map.py)를 실행해. 아래 값은 예시야. 실제 검증한 ZIP과 해당 판본의 폴더명으로 바꿔. ZIP 검사 시점에 SHA-256을 기록해 두고 설치에 같은 값을 써.
 
 ~~~powershell
@@ -17,12 +19,14 @@ $game = 'C:\Games\Beat Saber'
 $package = 'C:\Maps\Song - Artist (Tech).zip'
 $folder = 'Song - Artist (Tech)'
 $verifiedHash = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash
+python -B -X utf8 scripts/install_map.py $package --game-root $game --folder $folder --sha256 $verifiedHash --check
+if ($LASTEXITCODE -ne 0) { throw '패키지와 기존 설치 파일을 확인하세요.' }
 python -B -X utf8 scripts/install_map.py $package --game-root $game --folder $folder --sha256 $verifiedHash
 if ($LASTEXITCODE -ne 0) { throw '맵 설치 결과를 확인하세요.' }
 python -B -X utf8 scripts/install_map.py $package --game-root $game --folder $folder --sha256 $verifiedHash --check
 ~~~
 
 - 게임 실행 중에는 강제 종료하지 않고 종료를 기다려. 기다리는 동안 변경된 파일은 다시 검증해. 설치가 끝날 때까지 진행 상황을 확인해. 중단됐으면 종료 후 같은 명령으로 이어 가. 설치 완료 전에는 성공으로 보고하지 마.
-- 첫 설치와 갱신은 ZIP 옆의 `<파일명>.zip.installed.json`에 실제 대상·ZIP과 파일별 SHA-256·백업 위치를 기록해. 같은 경로로 다시 만들 때 이 기록을 보존해. 이전 작업에서 만든 맵이나 ZIP 이름이 바뀐 갱신은 첫 명령에 `--previous "이전.zip"` 또는 `--previous "이전설치.json"`을 추가해. JSON에는 실제 경로 `folder`와 파일별 SHA-256 사전 `files`가 필요해.
+- 첫 설치와 갱신은 ZIP 옆의 `<파일명>.zip.installed.json`에 실제 대상·ZIP과 파일별 SHA-256·백업 위치를 기록해. 같은 경로로 다시 만들 때 이 기록을 보존해. 이전 작업에서 만든 맵이나 ZIP 이름이 바뀐 갱신은 설치 전 검사와 설치 명령 양쪽에 `--previous "이전.zip"` 또는 `--previous "이전설치.json"`을 추가해. JSON에는 실제 경로 `folder`와 파일별 SHA-256 사전 `files`가 필요해.
 - 기존 설치본이 이전 기록과 모두 일치할 때만 교체해. 기존 폴더 전체는 실제 `CustomLevels`와 같은 상위 폴더의 `CodexMapBackups`에 보존해. 교체 검사가 실패하면 이전 폴더를 복구해. 일치하지 않는 파일이 있으면 작업 기록과 수동 변경을 먼저 대조해. 현재 파일로 이전 기록을 꾸며 통과시키지 마.
 - 첫 명령에서 `installed`, `updated`, `already_installed` 중 하나를 확인해. `--check` 재검사에서 `already_installed`와 예상한 설치 경로·해시를 확인해. `would_install`과 `would_update`는 설치 전 상태야. 최종 답변에 설치한 판본, 실제 폴더, 검증한 해시와 백업 위치를 남겨. 게임 내 표시·플레이 확인은 실제로 한 범위만 밝혀.

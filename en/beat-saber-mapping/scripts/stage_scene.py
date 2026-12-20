@@ -1,4 +1,4 @@
-"""Place timed stage cues. Optionally add non-playable Chroma geometry to a new v3 copy."""
+"""Place timed cues and optionally add Chroma scenery or Vivify tunnel prefabs to a new v3 copy."""
 import argparse
 import json
 import math
@@ -7,6 +7,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import stage_layout as sl
+import stage_focus as sf
+from vivify_review import evidence as stage_evidence
 
 
 def require(condition, message):
@@ -41,7 +43,8 @@ def masks(span, windows):
 
 
 def sides(cue, cfg):
-    mode = cue.get("side", "right" if cfg.get("mirror") else "center")
+    default = "both" if cue["zone"] in ("tunnel", "ray") else ("right" if cfg.get("mirror") else "center")
+    mode = cue.get("side", default)
     allowed = ("left", "right", "both") if cfg.get("mirror") else ("center",)
     require(mode in allowed, f"Invalid side for {cue['zone']}")
     beats = cue["beats"]
@@ -88,10 +91,177 @@ def frame_art(art, limit):
     return dict(anchor=anchor, size=size, core=core, purpose="detail", lane=None)
 
 
+def tunnel_bounds(pick, span, eye, start, end, clip=None):
+    """Bound a straight section, including the beam's back tip at full size."""
+    (x, y, far), (_, _, near) = pick["path_m"]
+    rate = (far - near) / (span[-1] - span[0])
+    half = pick["length_m"] / 2
+    front = far - (end - span[0]) * rate - half
+    back = far - (start - span[0]) * rate + half
+    if clip is not None:
+        if front > clip:
+            return None
+        back = min(back, clip)
+    def limits(c, width):
+        angles = [math.degrees(math.atan2(v, z))
+                  for v in (c-width/2, c+width/2) for z in (front, back)]
+        return min(angles), max(angles)
+    left, right = limits(x, pick["size_m"][0])
+    bottom, top = limits(y-eye, pick["size_m"][1])
+    return [left, bottom, right, top]
+
+
+def tunnel_path(pick, cue, span, windows, active, settings, data):
+    """One ray parallel to the lane. Use the same world path for planning and export."""
+    x, y, z = pick["plane_center_m"]
+    end = pick["end_depth_m"]
+    length = (cue.get("length", 1.5) if cue["shape"] == "streak"
+              else min(pick["size_m"]))
+    length = round(length, 4)
+    require(0 < length and 0 < end < z and min(pick["size_m"]) > 0, "Invalid tunnel dimensions")
+    pick["length_m"] = length
+    pick["path_m"] = [[x, y, round(depth + length/2, 5)] for depth in (z, end)]
+    pick["renderer"] = "Vivify" if "prefab" in cue else ("Chroma" if "rgb" in cue else "guide")
+    a, peak, b = span
+    eye = settings.get("eye", data["eye_m"])
+    pad = settings.get("pad", data["clearance_deg"])
+    lane = sl.box(settings.get("lane", data["fallback_notes_deg"]))
+    spawn = settings.get("spawn_depth")
+    def extent(start, stop, clip=None):
+        return tunnel_bounds(pick, span, eye, start, stop, clip)
+    pick["swept_deg"] = sl.rounded(extent(a, b))
+    panels = settings.get("hud") or data["fallback_hud_deg"]
+    hud_depth = settings.get("hud_depth")
+    if hud_depth is None and not settings.get("hud"):
+        hud_depth = data["fallback_hud_depth_m"]
+    width, height = pick["size_m"]
+    bounds = [x-width/2, y-eye-height/2, x+width/2, y-eye+height/2]
+    pick["hud_overlaps"] = sl.front_panels(bounds, end, z+length, panels, z+length)
+    pick["hud_front_overlaps"] = sl.front_panels(bounds, end, z+length, panels, hud_depth)
+    pick["review"] = [r for r in pick["review"] if r not in ("check_hud_front", "check_hud_depth")]
+    if pick["hud_front_overlaps"]:
+        pick["review"].append("check_hud_front")
+    elif pick["hud_overlaps"] and hud_depth is None:
+        pick["review"].append("check_hud_depth")
+    pick["peak_deg"] = sl.rounded(extent(peak, peak))
+    pick["exit_deg"] = sl.rounded(extent(b, b))
+    risks = pick["conflicts"]
+    if not (lane[0] <= pick["anchor_deg"][0] <= lane[2]
+            and lane[1] <= pick["anchor_deg"][1] <= lane[3]):
+        risks.append("start_outside_lane")
+    if sl.conflicts(pick["exit_deg"], lane, 0):
+        risks.append("exit_inside_lane")
+    if spawn is not None and z <= spawn:
+        pick["review"].append("start_at_or_in_front_of_spawn")
+    if "lane" not in settings:
+        pick["review"].append("check_lane_center")
+    if spawn is None:
+        pick["review"].append("check_spawn_depth")
+    for i, w in enumerate(windows):
+        if not overlap(span, w["beats"]):
+            continue
+        start, stop = max(a, w["beats"][0]), min(b, w["beats"][1])
+        sweep = extent(start, stop)
+        for j, box in enumerate(w.get("block", [])):
+            if sl.conflicts(sweep, sl.box(box), pad):
+                risks.append(f"windows[{i}].block[{j}]")
+        for j, box in enumerate(w.get("notes", [])):
+            if sl.conflicts(sweep, sl.box(box), 0):
+                tag = f"windows[{i}].notes[{j}]"
+                depth = w["note_depths"][j] if "note_depths" in w else spawn
+                clipped = extent(start, stop, depth) if depth is not None else None
+                if depth is None:
+                    pick["review"].append("check_depth_" + tag)
+                elif clipped and sl.conflicts(clipped, box, 0):
+                    risks.append(tag)
+                else:
+                    pick["review"].append("contrast_with_" + tag)
+    for other in active:
+        start, stop = max(a, other["beats"][0]), min(b, other["beats"][-1])
+        # Compare simultaneous portions. Different pulses may use the same ray.
+        def crosses(left, right, remaining=6):
+            fixed = "path_m" not in other
+            box = (other["reserve_deg"] if fixed else
+                   tunnel_bounds(other, other["beats"], eye, left, right))
+            # Gaps between decorative pulses can be smaller than the note clearance.
+            if not sl.conflicts(extent(left, right), box, pad if fixed else 0):
+                return False
+            if fixed or not remaining:
+                return True
+            mid = (left+right)/2
+            return crosses(left, mid, remaining-1) or crosses(mid, right, remaining-1)
+        if crosses(start, stop):
+            risks.append("cue:" + other["key"])
+
+
+def ray_options(cue, side, span, settings, windows, placed, data):
+    """A musical phrase drawn from the depth of the stage. The far end stays fixed."""
+    eye = (0, settings.get("eye", data["eye_m"]), 0)
+    start, end = sf.ray_points(cue["root"], cue["tip"], side, eye[1])
+    w = cue["width"]
+    geo = sf.beam(start, end, w)
+    hud = settings.get("hud") or data["fallback_hud_deg"]
+    hud_z = settings.get("hud_depth", None if settings.get("hud") else data["fallback_hud_depth_m"])
+    def touches(rect, depth=None):
+        return sf.crosses(start, end, w, rect, depth, eye)
+    risks, review, contacts = [], [], []
+    for i, box in enumerate(hud):
+        if touches(box):
+            if hud_z is None:
+                review.append("check_hud_depth")
+            elif touches(box, hud_z+.0065):
+                review.append("check_hud_front")
+    for i, win in enumerate(windows):
+        if not overlap(span, win["beats"]):
+            continue
+        for j, box in enumerate(win.get("block", [])):
+            if touches(box):
+                risks.append(f"windows[{i}].block[{j}]")
+        for j, box in enumerate(win.get("notes", [])):
+            if not touches(box):
+                continue
+            face = win["note_depths"][j] if "note_depths" in win else settings.get("spawn_depth")
+            tag = f"windows[{i}].notes[{j}]"
+            if face is None:
+                review.append("check_depth_" + tag)
+            elif touches(box, face):
+                risks.append(tag)
+            else:
+                contacts.append(dict(note=tag, relation="behind", far_face_m=face))
+    if not masks(span, windows)[2]:
+        review.append("missing_note_coverage")
+    for p in placed:
+        if p["shape"] == "ray" or not overlap(span, p["beats"]):
+            continue
+        if touches(p["reserve_deg"], p["plane_center_m"][2]):
+            review.append("check_ray_in_front_of_" + p["key"])
+    sign = -1 if side == "left" else 1
+    ax, ay = sign*cue["root"][0], cue["root"][1]
+    bx, by = sign*cue["tip"][0], cue["tip"][1]
+    for key in ("view", "flat_view"):
+        if key not in settings:
+            review.append("missing_" + key)
+        else:
+            l,b,r,t = sl.box(settings[key])
+            if not (l <= ax <= r and b <= ay <= t):
+                risks.append("root_outside_" + key)
+            elif not (l <= bx <= r and b <= by <= t):
+                review.append("tail_outside_" + key)
+    box = [min(ax,bx),min(ay,by),max(ax,bx),max(ay,by)]
+    return [dict(anchor_deg=[ax,ay], tip_deg=[bx,by], endpoints_m=[start,end],
+                 width_m=w, plane_center_m=geo["position"], end_depth_m=end[2],
+                 swept_deg=box, core_swept_deg=None, conflicts=risks, review=review,
+                 note_contacts=contacts)], [k for k in ("eye","hud") if k not in settings]
+
+
 def options(cue, side, span, settings, windows, placed, data):
+    if cue["zone"] == "ray":
+        return ray_options(cue, side, span, settings, windows, placed, data)
     cfg = data["zones"][cue["zone"]]
     notes, blocks, covered = masks(span, windows)
-    active = [p for p in placed if overlap(span, p["beats"])]
+    window_blocks = len(blocks)
+    live = [p for p in placed if overlap(span, p["beats"])]
+    active = [p for p in live if p["shape"] != "ray"]
     args = dict(eye=None, pad=None, lane=None, view=None, flat_view=None, hud=None,
                 hud_depth=None, spawn_depth=None)
     require(set(settings) <= set(args), "Unknown view setting")
@@ -112,10 +282,31 @@ def options(cue, side, span, settings, windows, placed, data):
         args.update(travel=[0, 0], zoom=1)
         if cfg.get("core"):
             args["core"] = [0, 0, 1, 1]
-    args.update(zone=cue["zone"], notes=notes, quiet=covered and not notes,
-                left=side == "left", block=blocks + [p["reserve_deg"] for p in active])
+    args.update(zone=cue["zone"], left=side == "left")
+    tunnel = cue["zone"] == "tunnel"
+    if tunnel:
+        # Check the moving beam per window below, not against a whole-phrase union.
+        args.update(notes=[], block=[], quiet=True, end_depth=cue.get("end_depth"))
+    else:
+        for p in active:
+            if "path_m" in p:
+                start, stop = max(span[0], p["beats"][0]), min(span[-1], p["beats"][-1])
+                box = tunnel_bounds(p, p["beats"], settings.get("eye", data["eye_m"]), start, stop)
+            else:
+                box = p["reserve_deg"]
+            blocks.append(box)
+        depths = [v for w in windows if overlap(span, w["beats"])
+                  for v in w.get("note_depths", [settings.get("spawn_depth")] * len(w.get("notes", [])))]
+        args.update(notes=notes, note_depths=depths, quiet=covered and not notes, block=blocks)
     result = sl.layout(SimpleNamespace(**args), data)
     for opt in result["candidates"]:
+        for p in live:
+            if p["shape"] == "ray" and sf.crosses(*p["endpoints_m"], p["width_m"],
+                    opt["core_swept_deg"] or opt["swept_deg"], opt["plane_center_m"][2],
+                    eye=(0,settings.get("eye",data["eye_m"]),0)):
+                opt["review"].append("check_ray_in_front_" + p["key"])
+        if tunnel:
+            tunnel_path(opt, cue, span, windows, active, settings, data)
         if not covered:
             opt["review"].append("missing_note_coverage")
         for field in ("view", "flat_view"):
@@ -123,7 +314,7 @@ def options(cue, side, span, settings, windows, placed, data):
                 opt["review"].append("missing_" + field)
         for i, tag in enumerate(opt["conflicts"]):
             if tag.startswith("block["):
-                index = int(tag[6:-1]) - len(blocks)
+                index = int(tag[6:-1]) - window_blocks
                 if index >= 0:
                     opt["conflicts"][i] = "cue:" + active[index]["key"]
     return result["candidates"], result["using_defaults"]
@@ -133,10 +324,16 @@ def plan(scene):
     data = sl.preset()
     require(set(scene) <= {"settings", "windows", "cues", "prefix", "origin_m"}, "Unknown scene field")
     settings = scene.get("settings", {})
+    require(set(settings) <= {"eye","pad","lane","view","flat_view","hud","hud_depth","spawn_depth"},
+            "Unknown view setting")
     windows = sorted(scene.get("windows", []), key=lambda w: w["beats"][0])
     for window in windows:
         a, b = window["beats"]
-        require(a < b and set(window) <= {"beats", "notes", "block"}, "Invalid window")
+        require(a < b and set(window) <= {"beats", "notes", "note_depths", "block"}, "Invalid window")
+        if "note_depths" in window:
+            require("notes" in window and len(window["note_depths"]) == len(window["notes"])
+                    and all(v is None or (math.isfinite(v) and v > 0) for v in window["note_depths"]),
+                    "Use one positive far-face depth or null per simultaneous note rectangle")
     placed, rejected, ids = [], [], set()
     require(scene["cues"], "No cues")
     for cue in scene["cues"]:
@@ -144,12 +341,28 @@ def plan(scene):
         require(re.fullmatch(r"[A-Za-z0-9_-]+", name) and name not in ids, "Use unique cue ids")
         ids.add(name)
         require(set(cue) <= {"id", "beats", "zone", "side", "stagger", "shape", "rgb",
-                             "anchor", "size", "depth", "travel", "core", "zoom", "purpose", "art"},
+                             "anchor", "size", "depth", "travel", "core", "zoom", "purpose", "art",
+                             "length", "end_depth", "prefab", "root", "tip", "width"},
                 f"Unknown option in {name}")
-        require(shape in ("guide", "frame", "bars", "spark", "streak"), "Unknown shape")
-        cfg = data["zones"][zone]
-        require(shape == "guide" or (shape == "streak") == ("near_ratio" in cfg),
-                "Use streak for approaching outer/lower zones only")
+        cfg = {"mirror": True} if zone == "ray" else data["zones"][zone]
+        if zone != "ray":
+            require(not {"root","tip","width"}.intersection(cue), "Use root, tip and width with ray only")
+        if zone == "ray":
+            require(shape == "ray" and set(cue) <= {"id","beats","zone","side","stagger","shape",
+                    "rgb","root","tip","width"}, "Specify ray endpoints and width only")
+        elif zone == "tunnel":
+            require(shape in ("streak", "particle"), "Use streak or particle for tunnel")
+            require("length" not in cue or shape == "streak", "length is for a laser only")
+            if "prefab" in cue:
+                path = cue["prefab"]
+                require("rgb" not in cue and isinstance(path, str) and path.lower().endswith(".prefab")
+                        and path.strip() == path and path and ".." not in path.split("/"),
+                        "Specify a bundle prefab path without Chroma rgb")
+        else:
+            require(not {"length", "end_depth", "prefab"}.intersection(cue), "Tunnel options on another zone")
+            require(shape in ("guide", "frame", "bars", "spark", "streak"), "Unknown shape")
+            require(shape == "guide" or (shape == "streak") == ("near_ratio" in cfg),
+                    "Use streak for approaching outer/lower zones only")
         candidates = []
         for side, beats in sides(cue, cfg):
             opts, defaults = options(cue, side, beats, settings, windows, placed, data)
@@ -161,25 +374,27 @@ def plan(scene):
             for side, beats, opts, defaults in candidates:
                 pick = opts[i]
                 reserve = pick["core_swept_deg"] or pick["swept_deg"]
-                if shape == "streak":
+                if shape in ("streak", "particle"):
                     # The tail can leave a crop. Make the actual musical accent visible.
-                    a, peak, b = beats
-                    x, y, z = pick["plane_center_m"]
-                    y -= settings.get("eye", data["eye_m"])
-                    width, height = pick["size_m"]
-                    depth = z + (pick["end_depth_m"]-z)*(peak-a)/(b-a)
+                    if "peak_deg" not in pick:
+                        a, peak, b = beats
+                        x, y, z = pick["plane_center_m"]
+                        y -= settings.get("eye", data["eye_m"])
+                        width, height = pick["size_m"]
+                        depth = z + (pick["end_depth_m"]-z)*(peak-a)/(b-a)
+                        pick["peak_deg"] = sl.rounded([math.degrees(math.atan(v/depth)) for v in
+                                                       (x-width/2, y-height/2, x+width/2, y+height/2)])
                     pad = settings.get("pad", data["clearance_deg"])
-                    bounds = sl.rounded([math.degrees(math.atan(v/depth)) for v in
-                                         (x-width/2, y-height/2, x+width/2, y+height/2)])
-                    pick["peak_deg"] = bounds
+                    bounds = pick["peak_deg"]
                     for k in ("view", "flat_view"):
                         if k in settings:
                             l, bot, r, top = settings[k]
                             if (bounds[0] < l+pad or bounds[1] < bot+pad
                                     or bounds[2] > r-pad or bounds[3] > top-pad):
                                 pick["conflicts"].append("peak_"+k)
-                if trial and overlap(beats, trial[0]["beats"]) and sl.conflicts(
-                        reserve, trial[0]["reserve_deg"], settings.get("pad", data["clearance_deg"])):
+                pair_pad = 0 if zone == "tunnel" else settings.get("pad", data["clearance_deg"])
+                if zone != "ray" and trial and overlap(beats, trial[0]["beats"]) and sl.conflicts(
+                        reserve, trial[0]["reserve_deg"], pair_pad):
                     pick["conflicts"].append("pair_overlap")
                 if "art" in cue:
                     pick["aim_deg"] = cue["art"]["aim_deg"]
@@ -215,7 +430,7 @@ def strokes(shape, width, height):
 
 def merge_v3(chart, scene, report):
     """Add scenery only. Call on a freshly read chart and write to a separate path."""
-    require(str(chart.get("version", "")).startswith("3."), "Chroma export requires a v3 difficulty")
+    require(str(chart.get("version", "")).startswith("3."), "Stage export requires a v3 difficulty")
     require(not report["rejected"], "Resolve placement conflicts before export")
     prefix = scene.get("prefix", "stageCue") + "."
     require(re.fullmatch(r"[A-Za-z0-9_-]+\.", prefix) and prefix not in json.dumps(chart),
@@ -223,36 +438,68 @@ def merge_v3(chart, scene, report):
     origin = scene.get("origin_m", [0, 0, 0])
     require(len(origin) == 3 and all(map(math.isfinite, origin)), "Invalid origin_m")
     custom = chart.setdefault("customData", {})
-    materials = custom.setdefault("materials", {})
-    objects = custom.setdefault("environment", [])
     events = custom.setdefault("customEvents", [])
+    prefabs = geometry = 0
     specs = {c["id"]: c for c in scene["cues"]}
     added = []
     for p in report["placed"]:
         if p["shape"] == "guide":
             continue
         a, peak, b = p["beats"]
-        rgb = specs[p["id"]]["rgb"]
-        require(len(rgb) == 3 and all(0 <= v <= 1 for v in rgb), "Use RGB components in [0,1]")
-        material = prefix + p["id"]
-        materials[material] = dict(shader="Glowing", color=[*rgb, 0])
+        spec = specs[p["id"]]
+        prefab = spec.get("prefab")
+        if not prefab:
+            rgb = spec.get("rgb", [])
+            require(len(rgb) == 3 and all(0 <= v <= 1 for v in rgb), "Supply Chroma rgb or a tunnel prefab for export")
+            material = prefix + p["id"]
+            custom.setdefault("materials", {})[material] = dict(shader="Glowing", color=[*rgb, 0])
         x, y, z = [v+shift for v, shift in zip(p["plane_center_m"], origin)]
         end = p["end_depth_m"] + origin[2]
         u = (peak-a)/(b-a)
+        if p["shape"] == "ray":
+            tag = prefix + p["key"] + ".0"
+            start, finish = [[v+off for v,off in zip(pt,origin)] for pt in p["endpoints_m"]]
+            ray = sf.beam(start, finish, p["width_m"])
+            custom.setdefault("environment", []).append(dict(
+                geometry=dict(type="Cube", material=material, collision=False),
+                track=tag, position=start, scale=[0,0,0], rotation=ray["rotation"]))
+            # Identical easing for position and length keeps the inner endpoint pinned.
+            added.append(dict(b=a, t="AnimateTrack", d=dict(track=tag, duration=b-a,
+                position=[[*start,0],[*ray["position"],u,"easeOutCubic"],[*start,1,"easeInCubic"]],
+                scale=[[0,0,0,0],[*ray["scale"],u,"easeOutCubic"],[0,0,0,1,"easeInCubic"]])))
+            geometry += 1
+            continue
         for j, (dx, dy, w, h) in enumerate(strokes(p["shape"], *p["size_m"])):
             tag = prefix + p["key"] + "." + str(j)
             # Put the front face at the measured depth, including the end of a flyby.
-            length = min(.85, (z-end)*.2) if p["shape"] == "streak" else .012
-            point = sl.rounded([x+dx, y+dy, z+length/2])
+            if "path_m" in p:
+                length = p["length_m"]
+                point, finish = [[round(v+s, 5) for v,s in zip(pt, origin)] for pt in p["path_m"]]
+            else:
+                length = min(.85, (z-end)*.2) if p["shape"] == "streak" else .012
+                point = sl.rounded([x+dx, y+dy, z+length/2])
             size = sl.rounded([w, h, length])
             require(min(size) > 0, "Shape too small for the output precision")
-            objects.append(dict(geometry=dict(type="Cube", material=material, collision=False),
-                                track=tag, position=point, scale=[0, 0, 0]))
+            if prefab:
+                # A centered unit asset, authored without autonomous drift or colliders.
+                added.append(dict(b=a, t="InstantiatePrefab", d=dict(asset=prefab, id=tag,
+                                  track=tag, position=point, scale=[0, 0, 0])))
+                prefabs += 1
+            else:
+                primitive = "Sphere" if p["shape"] == "particle" else "Cube"
+                obj = dict(geometry=dict(type=primitive, material=material, collision=False),
+                           track=tag, position=point, scale=[0, 0, 0])
+                custom.setdefault("environment", []).append(obj)
+                geometry += 1
             animation = dict(track=tag, duration=b-a,
                              scale=[[0, 0, 0, 0], [*size, u, "easeOutCubic"], [0, 0, 0, 1, "easeInCubic"]])
-            if p["shape"] == "streak":
+            if "path_m" in p:
+                animation["position"] = [[*point, 0], [*finish, 1, "easeLinear"]]
+            elif p["shape"] == "streak":
                 animation["position"] = [[*point, 0], [*point[:2], round(end+length/2, 4), 1]]
             added.append(dict(b=a, t="AnimateTrack", d=animation))
+            if prefab:
+                added.append(dict(b=b, t="DestroyObject", d=dict(id=tag)))
     require(added, "Guide-only scenes have no geometry to export")
     # Keep original event order, including unsorted timelines or editor-specific null beats.
     beats = [e.get("b") for e in events]
@@ -262,7 +509,10 @@ def merge_v3(chart, scene, report):
         events.sort(key=lambda e: e["b"])
     else:
         report["review_existing_event_order"] = True
-    return len(added)
+    if prefabs:
+        report["added_prefabs"] = prefabs
+        report["noodle_stage_cues"] = dict(stage_evidence(chart)[1])
+    return geometry
 
 
 def main():

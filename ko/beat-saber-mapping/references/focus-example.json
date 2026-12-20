@@ -1,0 +1,21 @@
+{
+  "prefix": "callAndAnswer",
+  "settings": {
+    "eye": 1.5,
+    "view": [-43, -27, 43, 27],
+    "flat_view": [-39, -24, 39, 24],
+    "hud": [[-29, -7, -20, 6], [20, -6, 29, 6]],
+    "hud_depth": 7
+  },
+  "windows": [
+    {"beats": [32, 33.5], "notes": [[-10, -5, -6, 1], [1, -2, 4, 2]], "note_depths": [10.2, 14.6]},
+    {"beats": [33.5, 35], "notes": [[7, -3, 11, 1]], "note_depths": [12.2]},
+    {"beats": [35, 37], "notes": [[-9, -2, -5, 2], [4, -1, 7, 2]], "note_depths": [9.1, 12.4]}
+  ],
+  "cues": [
+    {"id": "lead", "beats": [32, 32.5, 34.7], "zone": "focus", "shape": "bars", "side": "both", "stagger": 0.5, "rgb": [0.16, 0.78, 0.77]},
+    {"id": "attack", "beats": [34, 35, 36.75], "zone": "ray", "shape": "ray", "side": "both", "root": [4, 1.5, 28], "tip": [32, 15, 17.5], "width": 0.056, "rgb": [0.96, 0.43, 0.32]},
+    {"id": "echo", "beats": [34.25, 35, 36.25], "zone": "ray", "shape": "ray", "side": "both", "root": [5, 0, 27], "tip": [35, 4, 17], "width": 0.046, "rgb": [0.21, 0.8, 0.8]},
+    {"id": "bass", "beats": [34.5, 35, 36.5], "zone": "ray", "shape": "ray", "side": "both", "root": [5, -2, 27], "tip": [31, -12, 18], "width": 0.048, "rgb": [0.24, 0.53, 0.98]}
+  ]
+}

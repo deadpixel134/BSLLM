@@ -19,3 +19,17 @@ python -B scripts/stage_scene.py Scene.json --chart ExpertPlus.dat --out Staged.
 ```
 
 Inspect rejected placements before export. Adjust timing or shape, then rerun the calculation. Generate supported v3 Chroma geometry in a new file. Inspect the exported tracks, environment lookups, mod requirements and lifecycle. Keep the original chart for comparison. Test any additional shaders, animated walls or camera transforms separately.
+
+## Fit the important object first
+
+Start with the [focus example](focus-example.json). Measure the useful action from the player's forward axis toward each HUD panel. For a paired effect, keep the opening flower, dial, wing or active key visible partway out. An ambient trail can extend past it. Include a matching `note_depths` entry for each note rectangle when known. At the same instant, rear overlap can work behind both notes and HUD. Check the nearest face of the effect, the far face of the note, the viewing angle and the full motion. Apply the [framing method](stage-focus.md) when a marked frame is available.
+
+```sh
+python -B -S scripts/stage_scene.py references/focus-example.json
+python -B -S scripts/stage_scene.py references/tunnel-example.json
+python -B -S scripts/stage_preview.py references/focus-example.json --beats 33 34.6 35 --out focus.svg
+```
+
+For `ray`, both endpoints exist together. Each triple gives unsigned horizontal angle, signed vertical angle in degrees and world Z in metres. Choose `side` separately. Keep the root deeper and closer to the middle, with a long visible stroke to the outer tip. Set the width for the brightest beat. A [tunnel](tunnel-example.json) moves a short streak or particle through depth instead. Reserve a clear release so one flash can be distinguished from the next. A preview is a diagram of these authored cues.
+
+Run [stage_scene](../scripts/stage_scene.py) without output arguments first. On a clean plan, pair `--chart` with `--out` and give a new filename. Check environment, existing selectors, lights and lasers, custom data, actual required mods, gameplay and [all difficulty bindings](stage-readability.md) before delivery.

@@ -17,9 +17,11 @@ Follow the [Heck animation reference](https://github.com/Aeroluna/Heck/wiki/Anim
 
 Let the vocal introduce a shape, the backing sound answer near the relevant hand and a sustained line carry the transition. For a repeated hook, retain one recognizable element and vary its motion with the change in arrangement. During a rapid subdivision, hold the background steady enough for arrows to stay legible. Dim the previous cue before the most important new one.
 
-For an authorized lyric treatment, align short words or phrases with the sung attack. Introduce an emphasized word with a small drawing, animate it on the accent and release it before the next line. Use a restrained fallback when a font lacks a glyph. Check that the word remains readable for its actual dwell time and does not cover a bomb or wall edge. Avoid literal gestures that the music or performer does not support.
+With authorized lyrics, plan the delivery of a whole line first. Choose an individual accent only when its meaning and audible emphasis agree. Vary the [entrance and release](lyric-transitions.md) of a repeated answer. Check glyph coverage, contrast and how long the line can be read. When words are sparse, let a [musical prop](musical-objects.md) carry the instrumental response. For unclear samples, follow the agreed approach to transcription or let light, particles and lasers carry the rhythm.
 
-Place supporting effects near the central action and just off the left and right edges of the lane. Keep the subject's defining detail large enough to see without a head turn. Use distant scenery for atmosphere. A visible HUD can sit in front of an effect. Test the full travel envelope of the point of interest against incoming notes before moving art away from the center.
+Use [middle-distance staging](stage-focus.md) for a recognizable subject. A background shape may continue behind the center of the lane and both HUD panels. Preserve the visible detail and review actual depth. For a short ray that appears disconnected at the edge, extend it from a distant root toward the near sides. If a beam, frame or ceiling blocks a subject, identify which layer it belongs to. Try Big Mirror or FitBeat, then remove only a verified obstruction while preserving the lights, laser rotations, controller paths and event data. Check [each difficulty separately](stage-readability.md).
+
+For Vivify work, plan the bundle alongside the Noodle Extensions timeline when compatible with the agreed setup. Keep Chroma and other requirements tied to the actual effects. For a stationary scene, preserve the player's view and movement settings. Use the [tools](stage-tools.md) to check a representative stage before exporting the full song.
 
 ## Validate intensity
 

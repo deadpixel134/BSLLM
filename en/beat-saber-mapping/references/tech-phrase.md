@@ -23,3 +23,7 @@ python -B scripts/tech_arc.py Guided.dat --arc L:8:10:cw:1:0.8 --arc L:10:11 --c
 Use beats, coordinates and directions from the actual file. `--probe L:8` compares eight candidate directions when both neighboring swings are clear. Options are read-only. Protect hand-edited notes with `--lock`.
 
 A v3 arc is a curve in `sliders`. A chain in `burstSliders` has slices to cut. Use a guide arc to show the route between adjacent swings of one hand. Check the head and tail colors, beats, lanes, arrows, multipliers and mid-anchor mode. At an intermediate hit, one arc can end as the next begins. Use cw or ccw in the helper only with matching or opposite arrows in the same column. Distinguish intended guidance from decorative lines. Review chains, ambiguous groups, transformed endpoints and conflicting arcs manually. The helper writes a fresh file and can recheck an exported ZIP with `--member`. Inspect the final curve from the player's position.
+
+## Vary the response
+
+The [22 Tech comparisons](tech-scenes.md) show how the same attack spacing can support different hand roles. Before adding a guide, read the previous stroke and the exit after the proposed end. Check that both endpoints belong to the intended playable hand. Inspect the complete curve, following note and opposite forearm at speed. Keep decorative lines separate from playable guidance.

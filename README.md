@@ -2,9 +2,9 @@
 
 [English skill](en/beat-saber-mapping/SKILL.md) · [한국어 스킬](ko/beat-saber-mapping/SKILL.md) · [Downloads / 다운로드](https://github.com/deadpixel134/beat-saber-mapping/releases/latest)
 
-A Codex skill for turning a song into playable Beat Saber patterns. Follow the vocals with one hand, let the other answer on the drums, then check whether both hands can reach the next phrase. Review v3 charts, add guide arcs to selected Tech swings and plan effects around the notes.
+A Codex skill for creating and reviewing Beat Saber custom maps. Plan how the player moves between phrases, place musical effects behind the action, and check the approach of each difficulty. Try the stage preview with Python alone.
 
-비트세이버 커스텀 맵을 만들고 다듬는 Codex 스킬입니다. 곡을 듣고 어떤 소리를 어느 손으로 칠지 정합니다. v3 채보에서 소절별 리듬과 손목 회전, 가림을 확인하고 Tech의 손 경로는 Arc로 연결할 수 있습니다. 무대는 노트가 들어오는 시점과 플레이어 시야에 맞춰 배치합니다.
+비트세이버 커스텀 맵을 만들고 다듬는 Codex 스킬입니다. 한 손이 베기를 마친 뒤 다음 타를 준비하는 과정과 양손을 따라 무게중심이 이동하는 경로를 검토합니다. 무대에서는 노트 뒤로 배경을 이어 주고 조명과 회전 레이저를 유지하면서 시야를 가리는 구조물만 골라냅니다.
 
 ## Install one edition · 한 언어만 설치하기
 
@@ -13,11 +13,36 @@ A Codex skill for turning a song into playable Beat Saber patterns. Follow the v
 | English | [beat-saber-mapping-en.zip](https://github.com/deadpixel134/beat-saber-mapping/releases/latest/download/beat-saber-mapping-en.zip) | [Workflow and tools](en/beat-saber-mapping/SKILL.md) |
 | 한국어 | [beat-saber-mapping-ko.zip](https://github.com/deadpixel134/beat-saber-mapping/releases/latest/download/beat-saber-mapping-ko.zip) | [제작 순서와 도구](ko/beat-saber-mapping/SKILL.md) |
 
-1. Download one ZIP. Compare its SHA-256 with [SHA256SUMS.txt](https://github.com/deadpixel134/beat-saber-mapping/releases/latest/download/SHA256SUMS.txt). Both editions use the same skill name and include all eight Python tools. The English guides condense the Korean reference notes.
-2. Extract the folder into your Codex skills directory, for example `~/.agents/skills/beat-saber-mapping/SKILL.md`. Keep any existing customized version separate. Restart Codex if the skill is missing.
-3. Attach your own music or map and invoke `$beat-saber-mapping`. Use Python 3.12+ for the bundled scripts. Only the optional map installer requires Windows and a verified game root. For review or ZIP delivery only, say so in your prompt.
+1. Download one ZIP and compare it with [SHA256SUMS.txt](https://github.com/deadpixel134/beat-saber-mapping/releases/latest/download/SHA256SUMS.txt). Both editions have the same skill name and tools. English guides condense the Korean references.
+2. Extract the enclosed `beat-saber-mapping` folder into your Codex skills directory. For example, check for `~/.agents/skills/beat-saber-mapping/SKILL.md`. Keep customized versions separate. Restart Codex if needed.
+3. Attach your own track or map and invoke `$beat-saber-mapping`. Use Python 3.12 or later. Only local map installation requires Windows and a verified game path. Specify review or ZIP delivery in your prompt to leave the game untouched.
 
-ZIP 하나를 내려받고 체크섬을 대조하세요. 두 언어판은 스킬 이름이 같습니다. 압축을 풀어 `beat-saber-mapping` 폴더를 개인 스킬 경로에 넣으세요. 기존에 편집한 스킬은 보존하세요. Codex가 스킬을 찾지 못하면 다시 시작하세요. 영어판은 한국어 참고 문서를 압축해 정리했으며 두 판 모두 Python 도구 8개를 제공합니다. Python 3.12 이상을 권장합니다. 게임에 설치할 때만 Windows와 실제 게임 경로가 필요합니다.
+ZIP 하나만 받아 SHA-256을 확인하세요. 두 판의 스킬 이름과 도구는 같고 영어판은 참고 내용을 간추렸습니다. 압축 안의 `beat-saber-mapping` 폴더를 Codex 스킬 경로에 넣으세요. 직접 수정한 기존 버전은 따로 보관하세요. 스킬이 보이지 않으면 Codex를 다시 시작하세요. Python 3.12 이상을 권장합니다. 게임에 직접 설치할 때만 Windows와 실제 게임 경로가 필요합니다.
+
+## Preview a stage · 무대 미리보기
+
+From the extracted skill folder, run the commands below. Open `focus.svg` in a browser. At beat 33, compare the two props with the HUD. At 34.6 and 35, follow the rays back toward the center. Use a fresh filename each time.
+
+압축을 푼 스킬 폴더에서 실행하고 `focus.svg`를 브라우저로 여세요. 33박에서는 소품이 정면과 양쪽 HUD 사이에 들어오는지, 34.6박과 35박에서는 광선이 원경부터 양옆으로 이어지는지 비교해 보세요. 다시 만들 때는 새 파일명을 쓰세요.
+
+```sh
+python -B -S scripts/stage_preview.py references/focus-example.json --beats 33 34.6 35 --out focus.svg
+python -B -S scripts/stage_environment.py --environment BigMirrorEnvironment --group structure
+python -B -S scripts/stage_environment.py --environment FitBeatEnvironment
+```
+
+The preview is a geometric diagram. The two read-only inspections return `environment_unverified` without a scene inventory. No game, XR toolkit or third-party package is needed here. Lighting, bloom and stereo visibility still need an in-game check.
+
+이 예시는 게임이나 별도 XR 도구, 추가 패키지 없이 실행됩니다. 그림은 입력한 배치를 투영한 것입니다. 두 환경 검사 명령은 파일을 수정하지 않으며, 실제 환경 목록이 없으면 `environment_unverified`로 표시합니다. 조명과 발광, 양안 시야는 게임에서 별도로 확인해야 합니다.
+
+## Guides · 주제별 가이드
+
+| Task | English | 한국어 |
+| --- | --- | --- |
+| Hand movement | [Outer lanes](en/beat-saber-mapping/references/outer-flow.md) · [Diagonals](en/beat-saber-mapping/references/diagonal-context.md) · [Tech](en/beat-saber-mapping/references/tech-scenes.md) | [양손 이동](ko/beat-saber-mapping/references/outer-flow.md) · [대각선과 연타](ko/beat-saber-mapping/references/diagonal-context.md) · [Tech 사례](ko/beat-saber-mapping/references/tech-scenes.md) |
+| Stage | [Framing and light controls](en/beat-saber-mapping/references/stage-focus.md) · [Approach by difficulty](en/beat-saber-mapping/references/stage-readability.md) | [소품·광선과 조명 유지](ko/beat-saber-mapping/references/stage-focus.md) · [난이도별 접근 시야](ko/beat-saber-mapping/references/stage-readability.md) |
+| Music | [Pitched props](en/beat-saber-mapping/references/musical-objects.md) · [Lyrics](en/beat-saber-mapping/references/lyric-transitions.md) · [Constant gain](en/beat-saber-mapping/references/audio-levels.md) | [음정을 보여 주는 소품](ko/beat-saber-mapping/references/musical-objects.md) · [가사 강조와 전환](ko/beat-saber-mapping/references/lyric-transitions.md) · [전곡 고정 게인](ko/beat-saber-mapping/references/audio-levels.md) |
+| Tools | [Exercises and dependencies](en/beat-saber-mapping/references/stage-tools.md) | [실행 예시와 선택 의존성](ko/beat-saber-mapping/references/stage-tools.md) |
 
 ## Try a review · 검토 예시
 
@@ -27,8 +52,8 @@ ZIP 하나를 내려받고 체크섬을 대조하세요. 두 언어판은 스킬
 
 ## What ships · 배포 범위
 
-The two editions include review scripts, small input examples, a stage preset and summary statistics for 100 public BeatSaver maps. No songs, playable charts, game files, plugins or model weights are included. Review reports are screening aids. Check the result in the intended game and mod versions before sharing it.
+Each edition includes 25 command-line tools, six Python helpers, example inputs, a stage preset, observations on 100 public BeatSaver maps and 22 Tech comparisons. Some optional tasks use FFmpeg, NumPy or SciPy. No recordings, playable maps, game files, plugins or personal libraries are bundled. Verify the result with the intended game and mod versions.
 
-곡, 플레이용 채보, 게임 파일과 모드 자체는 포함하지 않습니다. 통계는 공개 맵 100개의 비교 자료입니다. 수치만으로 플레이 가능 여부를 확정할 수 없으므로 실제 플레이 환경에서도 확인하세요. 공개할 때는 원본 소재에 대한 권한을 확인하고 채보 생성에 AI를 사용했다면 해당 항목을 표시하세요.
+각 언어판에 명령줄 도구 25개와 Python 보조 모듈 6개, 예시와 무대 프리셋, 공개 맵 100개의 관찰 자료와 Tech 비교 22건을 담았습니다. 일부 기능에는 FFmpeg, NumPy 또는 SciPy가 필요합니다. 음원, 플레이용 채보, 게임 파일, 모드와 개인 자료는 포함하지 않습니다. 맵을 공개할 때는 원본 소재에 대한 권한을 확인하고 채보 생성에 AI를 사용했다면 해당 항목을 표시하세요.
 
 Terminology follows the [BSMG glossary](https://bsmg.wiki/mapping/glossary.html), [mapping guides](https://bsmg.wiki/mapping/) and [beatmap format](https://bsmg.wiki/mapping/map-format/beatmap.html). See [SongCore](https://github.com/Kylemc1413/SongCore) for custom labels and [BeatSaver’s terms](https://beatsaver.com/policy/tos) for uploads. This community project is maintained by dpxl.

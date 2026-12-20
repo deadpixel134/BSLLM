@@ -19,3 +19,7 @@ These small, high-rated samples reflect selection and tagging. Similar timing ca
 3. For Tech, trace both wrists around one horizontal or diagonal swing. Inspect the immediate follow-up and where the phrase ends. Compare rotation and speed independently.
 4. For stages, distinguish a short lighting accent from a sustained motif. Consider environment, mods, visibility and performance before proposing a similar technique.
 5. Explain why a principle fits this song. Construct original placements. Keep reference charts, recordings and extracted artwork outside the deliverable.
+
+## Review a movement in context
+
+Use the [outer-lane sample and method](outer-flow.md) to compare a paired movement with the [diagonal study](diagonal-context.md). The [22 Tech comparisons](tech-scenes.md) follow repeated rhythms in a separate selection. For a player's own style, choose earlier authorized files, match the characteristic, difficulty and recording, and mark a successful phrase alongside a difficult one. Check a matching local replay when supplied. Reuse the musical idea and reason for the movement. Keep private files, measurements and recordings local.

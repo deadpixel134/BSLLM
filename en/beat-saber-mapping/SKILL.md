@@ -1,28 +1,37 @@
 ---
 name: beat-saber-mapping
-description: "Create, revise or review Beat Saber custom maps. Use for music timing, difficulty spreads, vocal and percussion hand assignments, Tech parity and guide arcs, v3 chart inspection, lighting, Chroma or Noodle Extensions scenes, Vivify planning, player visibility, and packaging or installing validated maps."
+description: "Create, revise and review Beat Saber custom maps, v3 difficulty files and stage effects. Use for timing, hand roles, outer lanes, diagonal cuts, Tech arcs, drops, NPS or difficulty estimates, constant-gain audio matching and verified local installation. Plan lyrics, pitched props, light beams and readable Chroma, Noodle Extensions or Vivify scenes. Check note approach per difficulty, HUD depth, Big Mirror and FitBeat lighting and lasers."
 ---
 
 # Beat Saber mapping
 
-Make the sound behind each swing identifiable. A player should be able to anticipate the next phrase from the previous one. Preserve approved timing, hand roles, custom data and manual edits.
+A player should be able to hear why a hand moves and anticipate where it will go next. Preserve approved timing, hand roles, custom data and manual edits. Use the requested scope. A stage-only revision keeps all gameplay and audio intact. A volume-only change keeps the chart, stage, cover and game settings intact.
 
-## Establish the brief
+## Start from the recording
 
-1. Check the requested scope. For review, installation or a small correction, start with the supplied files and avoid redesigning the song. For a new arrangement, use [listening and timing](references/arrangement.md). Offer to acquire a reference video with yt-dlp if needed. Confirm installation separately if the tool is missing. Use only authorized sources.
-2. Listen through the actual audio before recommending a direction. If a music video is relevant, compare the edit with the audio. Identify two contrasting phrases with timestamps. Consult the [pattern library](references/pattern-library.md) and its two sets of public map statistics for comparable musical decisions.
-3. Use the [briefing guide](references/clarify.md) if a missing decision would change the work. Establish who will play, what they should feel, success criteria and constraints. Recommend one option at a time with a concrete sound and movement. Avoid repeating settled questions.
-4. Compare chart and stage choices separately over the same bars. Confirm the tools, intensity, decorative arcs and any player movement individually. Keep the player stationary by default. Record agreed scope and exclusions. If the user requested the full song directly, validate representative sections in the finished map.
+1. Confirm the recording and the intended result. Use authorized local media when available. If reference video is needed and permission is open, ask about downloading it before listening. Confirm installing a missing tool separately. Respect choices already made. Follow [listening and timing](references/arrangement.md).
+2. For a new chart, hear the entire recording. Compare the video against its own audio clock. Pick a recognizable phrase and a contrasting one, with timestamps. Use the [public pattern library](references/pattern-library.md) and any references the player supplied. Keep listening, data analysis and inference distinct. For a small correction include the lead-in and the following phrase.
+3. Use the [briefing guide](references/clarify.md) when a decision is open. Establish who will play, what they should feel, success criteria and constraints. Recommend practical alternatives over the same bars and explain their tradeoffs. Compare the chart and the stage separately. Confirm tools, intensity, decorative arcs and any camera movement independently. The player stays stationary by default.
+4. Honor requests for a review, a trial or direct full-song work. Keep a trial separate. State the agreed range of difficulty, scope and exclusions. Check representative passages in the final export.
 
-## Build or revise
+## Give each hand a path
 
-- Define the grid from the actual audio. Document lead-in, first downbeat, BPM changes, pickup notes and intentional silences. Work in bars and phrases. Use [rhythm and hands](references/phrasing.md) for call and response, accents, offbeats and differences between difficulties.
-- Trace each hand through the boundaries. Review [parity, flow and visibility](references/flow.md). For a twist, compare alternative entrances and exits with [Tech phrases and arcs](references/tech-phrase.md). Connect intended same-hand paths with arcs where appropriate. Recheck the exported file.
-- Design backgrounds around the sound and the player's real sightlines. Use [stage design](references/stage.md) to compare palettes, shapes, mod requirements and transitions. Use [layout and timing tools](references/stage-scene.md) for overlapping cues. HUD overlap alone is acceptable for effects behind the interface. Keep incoming arrows and dodge cues readable.
-- Treat heuristics as prompts for investigation. Separate ordinary notes from choreographed exceptions. Keep gameplay changes independent from experimental lighting. Never assume an automated pass establishes comfort or ranking eligibility.
+- Build the grid from the recording. Mark downbeats, tempo boundaries, pickups, sustained tones and intentional rests. Plan [rhythm and hand roles](references/phrasing.md) in phrases. Use the [drop comparison](references/drop-rhythm.md) to distinguish added notes from more frequent movements.
+- Check [parity, recovery and visibility](references/flow.md). Plan [outer lanes and torso travel](references/outer-flow.md) before choosing directions. When the phrase goes left, look for an answering move on the right. Avoid stretching both arms to the edges throughout a centered phrase. A wide double can mark an accent.
+- Follow the exit of each swing through the actual time available to prepare the next position **and angle**. Check [diagonals and fast runs](references/diagonal-context.md). Keep a predictable axis through a repeated cell. Look closely at left-hand ↗ in lane 1 and right-hand ↖ in lane 4. Give intentional turns a readable setup and release.
+- Compare [Tech variations](references/tech-scenes.md), then [draw and verify guide arcs](references/tech-phrase.md) where a path benefits from guidance. Keep the character of an existing chart across difficulty changes. Compare expectations after the last pass with the [difficulty check](references/checks.md#compare-the-finished-chart).
+
+## Put the scene where the player looks
+
+- A [stage concept](references/stage.md) can start with music and a visual reference alone. Connect each entrance, peak and release to something heard. A keyboard, staff or pitch trace can show [the lead's pitch, length and rests](references/musical-objects.md). Emphasize individual words only with both meaning and timing evidence. Vary how [repeated lyrics](references/lyric-transitions.md) form and disappear. Use light, particles or lasers when the vocal is absent or unclear.
+- Frame the action at [mid-distance beside the center](references/stage-focus.md). Extend long beams from a distant root toward the sides. Visible overlap behind notes or the HUD is allowed. Check depth at the same pixel and instant. If a structural mesh cuts across the subject, test Big Mirror or FitBeat and remove only a confirmed obstruction. Preserve the lighting groups, rotation controllers, lasers and their events.
+- Try [scene layouts and export](references/stage-scene.md) with the included examples. The basic SVG preview runs with Python alone. For a shared scene, inspect the [approach in every difficulty](references/stage-readability.md), including the movement before the jump. Distinguish a projection, replay inspection and actual rendering.
+- For stage-only work skip chart redesign. Preserve each binding, jump setting, playable note, obstacle, arc, chain, timing event and audio file. Prefer one fix that reads well across versions. Make local adjustments where a variant still conflicts.
 
 ## Verify and deliver
 
-Use [format, release and verification checks](references/checks.md). Consult the current documentation for the target game, mods and destination. Keep platform-specific ranking rules separate. Use the eight bundled scripts from this skill directory with Python 3.12+. Most accept standalone v3 difficulty files or a ZIP with `--member`. Check each tool's `--help` before use.
+Use [one gain across the track](references/audio-levels.md) for new audio or a requested level change. Verify the decoded result and compare timing and dynamics with the same recording. Leave original audio bytes intact on other edits.
 
-For a complete playable build, follow [verified installation](references/install.md) when a local installation is in scope. Respect requests for files only, analysis, or a preview. Never install on an ambiguous target. Treat an online upload and public release as separate actions requiring authorization. Report delivered files, hashes, actual tests and remaining uncertainties.
+Follow the [verification checklist](references/checks.md). The bundled [tool guide](references/stage-tools.md) lists optional dependencies. Inspect each command's `--help`. Numerical flags indicate passages to investigate. Real comfort and visibility require player feedback.
+
+For a complete playable build, follow [verified installation](references/install.md) on a known Windows target when local delivery is in scope. Preserve existing maps and edits. An online upload or publication requires separate authorization. Report files, hashes, actual tests and remaining uncertainty.
