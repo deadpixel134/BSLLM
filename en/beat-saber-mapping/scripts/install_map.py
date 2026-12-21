@@ -15,6 +15,10 @@ from pathlib import Path, PureWindowsPath
 from uuid import uuid4
 from zipfile import BadZipFile, ZipFile
 
+if __package__:
+    from .stage_review import for_install
+else:
+    from stage_review import for_install
 
 
 def component(name):
@@ -151,7 +155,7 @@ def verify(views, dest, expected):
             raise RuntimeError(f"Installation path or SHA-256 mismatch. {actual}")
 
 
-def install(package, *, game, folder=None, previous=None, sha256=None, check=False):
+def install(package, *, game, folder=None, previous=None, sha256=None, check=False, stage_review=False):
     levels, views = library(game)
     package = package.resolve(strict=True)
     if package.is_relative_to(levels) or package.suffix.lower() != ".zip":
@@ -175,6 +179,9 @@ def install(package, *, game, folder=None, previous=None, sha256=None, check=Fal
             info = {"format": "beat-saber-mapping/1", "zipSHA256": checksum,
                     "folder": str(dest), "visibleVia": [str(v / name) for v in views],
                     "files": expected, "backup": record.get("backup")}
+            review = for_install(package, stage_review)
+            if review is not None:
+                info["stageReview"] = review
             if old == expected:
                 verify(views, dest, expected)
                 return dict(info, status="already_installed")
@@ -213,6 +220,8 @@ def install(package, *, game, folder=None, previous=None, sha256=None, check=Fal
                             or (files(dest) if dest.exists() else None) != old
                             or (receipt.read_bytes() if receipt.exists() else None) != prior):
                         raise RuntimeError("The shared library or installed files changed during staging.")
+                    if for_install(package, stage_review) != review:
+                        raise RuntimeError("Stage review changed while waiting. Verify the delivery again.")
                     if not running():
                         break
                 moved = placed = False
@@ -268,10 +277,11 @@ def main():
     p.add_argument("--previous", type=Path, help="Previous JSON receipt or previous map ZIP")
     p.add_argument("--sha256", help="SHA-256 recorded when the map ZIP passed validation")
     p.add_argument("--check", action="store_true", help="Compare installed files with the package without writing")
+    p.add_argument("--stage-review", action="store_true", help="Require the song list and stage decisions next to the ZIP")
     a = p.parse_args()
     try:
         report = install(a.package, game=a.game_root, folder=a.folder, previous=a.previous,
-                         sha256=a.sha256, check=a.check)
+                         sha256=a.sha256, check=a.check, stage_review=a.stage_review)
         print(json.dumps(report, ensure_ascii=False, indent=2))
     except (BadZipFile, OSError, KeyError, ValueError, TypeError, AttributeError, RuntimeError,
             subprocess.SubprocessError) as error:

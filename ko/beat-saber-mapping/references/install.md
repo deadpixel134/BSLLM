@@ -10,20 +10,22 @@
 
 ## 설치와 재검사
 
+새 무대나 전면 개편에는 [곡별 무대 검토](stage-review.md)를 마치고 아래 예시처럼 매 명령에 `--stage-review`를 붙여. ZIP 옆에 원래 목록과 판단 기록이 모두 있어야 해. 두 파일 중 하나라도 있으면 옵션을 생략해도 전체 곡을 검사해. 두 파일이 없고 기존 무대를 유지하는 음량 수정·기존 맵 가져오기 등은 이 옵션 없이 진행해.
+
 새 맵·음원 교체는 **설치 전 최종 ZIP과 설치 후 해당 폴더**에 [본편 음량 검사](audio-levels.md)를 실행해. 채보·연출만 수정한 경우에는 기존 음원과 해시가 같은지 확인해. 음량만 바꿀 때는 최신 설치본의 `Info.dat`가 가리키는 본편 하나만 교체해. ZIP과 설치 경로에서 나머지 모든 파일이 최신 설치 기록과 같은지 해시로 확인해. 설치된 음원과 검증한 ZIP 속 음원의 해시가 같으면 [전후 비교 결과](audio-levels.md#같은-곡의-조정-전후-비교)를 그대로 쓸 수 있어.
 
 Windows의 스킬 폴더에서 [install_map.py](../scripts/install_map.py)를 실행해. 아래 값은 예시야. 실제 검증한 ZIP과 해당 판본의 폴더명으로 바꿔. ZIP 검사 시점에 SHA-256을 기록해 두고 설치에 같은 값을 써.
 
 ~~~powershell
 $game = 'C:\Games\Beat Saber'
-$package = 'C:\Maps\Song - Artist (Tech).zip'
+$package = 'C:\Maps\Batch\Song - Artist (Tech).zip'
 $folder = 'Song - Artist (Tech)'
 $verifiedHash = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash
-python -B -X utf8 scripts/install_map.py $package --game-root $game --folder $folder --sha256 $verifiedHash --check
+python -B -X utf8 scripts/install_map.py $package --game-root $game --folder $folder --sha256 $verifiedHash --stage-review --check
 if ($LASTEXITCODE -ne 0) { throw '패키지와 기존 설치 파일을 확인하세요.' }
-python -B -X utf8 scripts/install_map.py $package --game-root $game --folder $folder --sha256 $verifiedHash
+python -B -X utf8 scripts/install_map.py $package --game-root $game --folder $folder --sha256 $verifiedHash --stage-review
 if ($LASTEXITCODE -ne 0) { throw '맵 설치 결과를 확인하세요.' }
-python -B -X utf8 scripts/install_map.py $package --game-root $game --folder $folder --sha256 $verifiedHash --check
+python -B -X utf8 scripts/install_map.py $package --game-root $game --folder $folder --sha256 $verifiedHash --stage-review --check
 ~~~
 
 - 게임 실행 중에는 강제 종료하지 않고 종료를 기다려. 기다리는 동안 변경된 파일은 다시 검증해. 설치가 끝날 때까지 진행 상황을 확인해. 중단됐으면 종료 후 같은 명령으로 이어 가. 설치 완료 전에는 성공으로 보고하지 마.

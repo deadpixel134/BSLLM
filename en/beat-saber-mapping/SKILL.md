@@ -1,6 +1,6 @@
 ---
 name: beat-saber-mapping
-description: "Create, revise and review Beat Saber custom maps, v3 difficulty files and stage effects. Use for timing, hand roles, outer lanes, diagonal cuts, Tech arcs, drops, NPS or difficulty estimates, constant-gain audio matching and verified local installation. Plan lyrics, pitched props, light beams and readable Chroma, Noodle Extensions or Vivify scenes. Check note approach per difficulty, HUD depth, Big Mirror and FitBeat lighting and lasers."
+description: "Create, revise and review Beat Saber custom maps, v3 difficulty files and stage effects. Use for timing, hand roles, outer lanes, diagonal cuts, Tech arcs, drops, NPS or difficulty estimates, constant-gain audio matching and verified local installation. Analyze music videos and plan lyrics, pitched props, light beams and readable Cinema, Chroma, Noodle Extensions or Vivify scenes. Check note approach per difficulty, HUD depth, Big Mirror and FitBeat lighting and lasers."
 ---
 
 # Beat Saber mapping
@@ -8,6 +8,10 @@ description: "Create, revise and review Beat Saber custom maps, v3 difficulty fi
 A player should be able to hear why a hand moves and anticipate where it will go next. Preserve approved timing, hand roles, custom data and manual edits. Use the requested scope. A stage-only revision keeps all gameplay and audio intact. A volume-only change keeps the chart, stage, cover and game settings intact.
 
 ## Start from the recording
+
+Before building a new stage or major redesign, start the [stage review](references/stage-review.md). In a dedicated directory for the song ZIPs, make `stage-sources.json` from the original request. Keep the original IDs and explicit exclusions. List video sources separately from the map audio, even when a short video accompanies a full track. Run `python -B scripts/stage_review.py DIR --init` to create `stage-review.json`, replacing `DIR` with that directory. For a concept review alone, explain the analysis in your reply.
+
+When the user delegates choices, apply recommendations within the authorized scope. Skip preference questions and still review every included song. Delegation grants no additional permissions. For unattended work, defer optional sources that require new permissions and proceed with the available material.
 
 1. Confirm the recording and the intended result. Use authorized local media when available. If reference video is needed and permission is open, ask about downloading it before listening. Confirm installing a missing tool separately. Respect choices already made. Follow [listening and timing](references/arrangement.md).
 2. For a new chart, hear the entire recording. Compare the video against its own audio clock. Pick a recognizable phrase and a contrasting one, with timestamps. Use the [public pattern library](references/pattern-library.md) and any references the player supplied. Keep listening, data analysis and inference distinct. For a small correction include the lead-in and the following phrase.
@@ -23,6 +27,7 @@ A player should be able to hear why a hand moves and anticipate where it will go
 
 ## Put the scene where the player looks
 
+- Listen to the selected recording and watch the available video. Describe a timed moment and the scene the player should see. Compare [ways to stage it](references/stage.md), giving each mod a specific role. Give Cinema no automatic priority. For a new stage or major redesign, record the choice and reasons for each song, then run `python -B scripts/stage_review.py DIR` before building. Resolve every pending decision.
 - A [stage concept](references/stage.md) can start with music and a visual reference alone. Connect each entrance, peak and release to something heard. A keyboard, staff or pitch trace can show [the lead's pitch, length and rests](references/musical-objects.md). Emphasize individual words only with both meaning and timing evidence. Vary how [repeated lyrics](references/lyric-transitions.md) form and disappear. Use light, particles or lasers when the vocal is absent or unclear.
 - Frame the action at [mid-distance beside the center](references/stage-focus.md). Extend long beams from a distant root toward the sides. Visible overlap behind notes or the HUD is allowed. Check depth at the same pixel and instant. If a structural mesh cuts across the subject, test Big Mirror or FitBeat and remove only a confirmed obstruction. Preserve the lighting groups, rotation controllers, lasers and their events.
 - Try [scene layouts and export](references/stage-scene.md) with the included examples. The basic SVG preview runs with Python alone. For a shared scene, inspect the [approach in every difficulty](references/stage-readability.md), including the movement before the jump. Distinguish a projection, replay inspection and actual rendering.
@@ -33,5 +38,7 @@ A player should be able to hear why a hand moves and anticipate where it will go
 Use [one gain across the track](references/audio-levels.md) for new audio or a requested level change. Verify the decoded result and compare timing and dynamics with the same recording. Leave original audio bytes intact on other edits.
 
 Follow the [verification checklist](references/checks.md). The bundled [tool guide](references/stage-tools.md) lists optional dependencies. Inspect each command's `--help`. Numerical flags indicate passages to investigate. Real comfort and visibility require player feedback.
+
+For new stages and major redesigns, finish the [stage review](references/stage-review.md) with `python -B scripts/stage_review.py DIR --final` on the actual ZIPs, even for files-only delivery. Report the outcomes and use `--stage-review` on every installer invocation for these builds.
 
 For a complete playable build, follow [verified installation](references/install.md) on a known Windows target when local delivery is in scope. Preserve existing maps and edits. An online upload or publication requires separate authorization. Report files, hashes, actual tests and remaining uncertainty.

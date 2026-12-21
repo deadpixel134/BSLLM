@@ -7,6 +7,12 @@
 5. **Package.** Place the actual files at ZIP root. Include the cover, audio, metadata, difficulties, required lighting, custom icons and applicable bundles. Exclude tools, editor backups, receipts and private paths. Test CRCs and re-open the archive. Record its SHA-256. Install only within the requested scope.
 6. **Destination.** Local use, uploading, publishing and applying for ranking are separate steps. Consult current [BeatSaver terms](https://beatsaver.com/policy/tos), [BeatLeader criteria](https://beatleader.wiki/en/ranking/rules/criteria) or [ScoreSaber](https://scoresaber.com/) as applicable. Confirm distribution rights for all included media and disclose AI-generated notes accurately. List mods, platform limitations, flashing lights and a verified preview if available. Check the public page and downloadable files after publication.
 
+## Verify every stage against its plan
+
+For new stages and major redesigns, keep the [stage review](stage-review.md) files beside the ZIPs and outside the archives. Run `python -B scripts/stage_review.py DIR --final` before delivery, including ZIP-only requests. Resolve missing or pending entries and any mismatch between the plan and the packaged Cinema settings. Check playback, synchronization and the fallback in game when possible. Report which checks you ran.
+
+Group the results by `use`, `reference`, `skip`, `na` and `defer`. Give counts, song IDs and reasons. For each deferral, name the blocker and fallback. Honor explicit playback requests. Otherwise a fully reviewed batch can omit Cinema entirely.
+
 ## Difficulty labels
 
 Keep the credited artist, title and mapper in their own fields. Use the song's real subtitle only where appropriate. A characteristic is a selectable mode. A difficulty is a slot inside that mode. Tech is a play style. For v2 metadata use a valid base slot such as `ExpertPlus` with its correct rank, then set `_customData._difficultyLabel` to `Tech` on the difficulty. When a characteristic exclusively contains that chart, its own `_customData` can hold `_characteristicLabel` and `_characteristicIconImageFilename`. Include the named icon and check [SongCore](https://github.com/Kylemc1413/SongCore) support and settings. The hover hint, tab icon and difficulty button are distinct. Web and unmodded clients may show the base slot. Document how to find Tech in the description.
