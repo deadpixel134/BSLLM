@@ -5,21 +5,18 @@ description: "Create, revise and review Beat Saber custom maps, v3 difficulty fi
 
 # Beat Saber mapping
 
-A player should be able to hear why a hand moves and anticipate where it will go next. Preserve approved timing, hand roles, custom data and manual edits. Use the requested scope. A stage-only revision keeps all gameplay and audio intact. A volume-only change keeps the chart, stage, cover and game settings intact.
+A player should be able to hear why a hand moves and anticipate where it will go next. Preserve approved timing, hand roles, custom data and manual edits. Open only the guides relevant to the request.
 
-## Start from the recording
+## Start from the request
 
-For a new stage or major redesign, start the [stage review](references/stage-review.md) **before listening**. Create `stage-sources.json` from the original request in the dedicated ZIP directory (`DIR`). Preserve song IDs, exclusions and every assigned video link, including alternative edits and unclassified song videos. Keep full map audio separate from short videos.
+Record the original IDs, exclusions, versions, edit scope, delegated choices and delivery. A review or concept ends at the requested analysis. Keep a trial separate from a full build. For volume alone go straight to [audio comparison](references/audio-levels.md) and [delivery](references/install.md), preserving the charts, timing, stage, cover and game settings. For a local correction inspect the affected passage and its neighbors.
 
-- **Unattended.** Run `python -B scripts/stage_review.py DIR --init --unattended` to create `stage-review.json` and fetch each assigned video with sound automatically. Honor explicit download restrictions. Reuse verified matches. Report real failures, continue with accessible songs and retry with `python -B scripts/stage_review.py DIR --fetch`. Keep affected songs open until verified.
-- **Interactive.** Run `python -B scripts/stage_review.py DIR --init` to create the review file. Ask before downloading when permission is open.
+For a new stage or major redesign start the [per-song review](references/stage-review.md) **before listening**. In the dedicated ZIP folder `DIR` capture `request-scope.json` from the original request and prepare `stage-sources.json` from the actual source assignments. For new charts alone set `"task":"chart"`, keep materials separate and skip stage decisions.
 
-For a concept review alone, explain the analysis in your reply. When the user delegates choices, apply recommendations and skip preference questions. Review every included song. Decide on Cinema after analysis. Obtain separate authorization for software installation, bundling and publication.
-
-1. Confirm the recording and the intended result. Use authorized local media when available. Confirm installing a missing tool separately. Respect choices already made. Follow [listening and timing](references/arrangement.md).
-2. For a new chart, hear the entire recording. Compare the video against its own audio clock. Pick a recognizable phrase and a contrasting one, with timestamps. Use the [public pattern library](references/pattern-library.md) and any references the player supplied. Keep listening, data analysis and inference distinct. For a small correction include the lead-in and the following phrase.
-3. Use the [briefing guide](references/clarify.md) when a decision is open. Establish who will play, what they should feel, success criteria and constraints. Recommend practical alternatives over the same bars and explain their tradeoffs. Compare the chart and the stage separately. Confirm tools, intensity, decorative arcs and any camera movement independently. The player stays stationary by default.
-4. Honor requests for a review, a trial or direct full-song work. Keep a trial separate. State the agreed range of difficulty, scope and exclusions. Check representative passages in the final export.
+- **Unattended** runs use `python -B scripts/stage_review.py DIR --init --unattended` to fetch every assigned video with sound or reuse verified files. Keep failed songs open, continue other analysis, fix the cause and retry with `--fetch`.
+- For interactive work or an explicit ban on downloads, use `--init` alone. Respect download decisions. Installing tools, bundling footage and publication need separate authorization. Reconcile changed inputs with `--refresh` before reusing decisions.
+- Follow [listening and timing](references/arrangement.md). Hear a new recording end to end. Watch each assigned edit and record the moment and corresponding sound in its own observation. Choose a scene before comparing playback, reinterpretation and a stage independent of footage. Set no quota or priority for Cinema. Record the choice, rationale and role of each tool. Pair Vivify with Noodle Extensions unless a restriction rules that out.
+- After listening, use the [pattern library](references/pattern-library.md) for new charts. Apply delegated recommendations with reasons. For open choices use the [briefing guide](references/clarify.md) to compare chart and stage separately, including intensity, decorative arcs and tools. Keep the player stationary unless specifically authorized. Resolve pending items with `python -B scripts/stage_review.py DIR` before implementation.
 
 ## Give each hand a path
 
@@ -30,7 +27,6 @@ For a concept review alone, explain the analysis in your reply. When the user de
 
 ## Put the scene where the player looks
 
-- Listen to the selected recording and watch each assigned video. Describe a timed moment and the scene the player should see. Compare [ways to stage it](references/stage.md), giving each mod a specific role. Give Cinema no automatic priority. For a new stage or major redesign, record the choice and reasons for each song, then run `python -B scripts/stage_review.py DIR` before building. Resolve every pending decision.
 - A [stage concept](references/stage.md) can start with music and a visual reference alone. Connect each entrance, peak and release to something heard. A keyboard, staff or pitch trace can show [the lead's pitch, length and rests](references/musical-objects.md). Emphasize individual words only with both meaning and timing evidence. Vary how [repeated lyrics](references/lyric-transitions.md) form and disappear. Use light, particles or lasers when the vocal is absent or unclear.
 - Frame the action at [mid-distance beside the center](references/stage-focus.md). Extend long beams from a distant root toward the sides. Visible overlap behind notes or the HUD is allowed. Check depth at the same pixel and instant. If a structural mesh cuts across the subject, test Big Mirror or FitBeat and remove only a confirmed obstruction. Preserve the lighting groups, rotation controllers, lasers and their events.
 - Try [scene layouts and export](references/stage-scene.md) with the included examples. The basic SVG preview runs with Python alone. For a shared scene, inspect the [approach in every difficulty](references/stage-readability.md), including the movement before the jump. Distinguish a projection, replay inspection and actual rendering.
@@ -40,8 +36,8 @@ For a concept review alone, explain the analysis in your reply. When the user de
 
 Use [one gain across the track](references/audio-levels.md) for new audio or a requested level change. Verify the decoded result and compare timing and dynamics with the same recording. Leave original audio bytes intact on other edits.
 
-Follow the [verification checklist](references/checks.md). The bundled [tool guide](references/stage-tools.md) lists optional dependencies. Inspect each command's `--help`. Numerical flags indicate passages to investigate. Real comfort and visibility require player feedback.
+Separate [required limits from forecast gaps](references/checks.md#required-limits-and-forecasts). At an unrounded forecast gap of 10% or more, hold the affected chart for the required decision and continue other work. Reuse an existing decision on the same gap. Follow the [verification checklist](references/checks.md). The bundled [tool guide](references/stage-tools.md) lists optional dependencies. Inspect each command's `--help`. Numerical flags indicate passages to investigate. Real comfort and visibility require player feedback.
 
-For new stages and major redesigns, finish the [stage review](references/stage-review.md) with `python -B scripts/stage_review.py DIR --final` on the actual ZIPs, even for files-only delivery. Report the outcomes and use `--stage-review` on every installer invocation for these builds.
+For new stages and major redesigns, finish the [stage review](references/stage-review.md) with `python -B scripts/stage_review.py DIR --final` on the actual ZIPs, even for files-only delivery. For a chart-only review add `--packages ZIP_DIR`. Reconcile the original IDs and requested variants. Use `--stage-review` for new stages, `--chart-review DIR` for separate chart materials or `--existing-map` only for imports and limited edits without review records.
 
 For a complete playable build, follow [verified installation](references/install.md) on a known Windows target when local delivery is in scope. Preserve existing maps and edits. An online upload or publication requires separate authorization. Report files, hashes, actual tests and remaining uncertainty.

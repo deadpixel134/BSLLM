@@ -2,7 +2,7 @@
 
 Install a finished chart or revision when local delivery is in scope. Leave the game untouched for review, a ZIP-only request or a release-only job. Keep any requested trial separate. Identify the exact game folder with `Beat Saber.exe` and its existing `Beat Saber_Data/CustomLevels`. Resolve shared BSManager directories once. Preserve user edits and unrelated charts.
 
-For a new stage or major redesign, complete the [stage review](stage-review.md) and pass `--stage-review` on every call, including `--check`. This requires both review files beside the ZIP and verifies the batch. Either file triggers verification automatically. Volume-only edits and imports with unchanged stages can use the usual commands without the flag when neither file is present.
+Choose one route for every check and installation. A new stage or major redesign requires the [original request, working list and completed review](stage-review.md) beside the ZIPs and `--stage-review`. For a separate chart-only review, substitute `--chart-review DIR` with the materials folder. For an existing map import or a limited edit such as volume correction without review files, use `--existing-map`. Never use that option to bypass missing evidence for a new stage. Any review file beside a package triggers review and prevents an unchanged-stage override. A `zip` delivery request never authorizes installation.
 
 From the skill folder, substitute verified paths and the SHA-256 from the package check.
 

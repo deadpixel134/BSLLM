@@ -11,13 +11,45 @@
 
 For unattended work, reconcile every assigned reference, including alternative edits, with verified video and audio. Report any failed source by song ID. Continue reviewing accessible songs and retry with `python -B scripts/stage_review.py DIR --fetch`. Keep affected songs incomplete until verified. Plan checks, final checks and installation never download media.
 
-For new stages and major redesigns, keep the [stage review](stage-review.md) files beside the ZIPs and outside the archives. Run `python -B scripts/stage_review.py DIR --final` before delivery, including ZIP-only requests. Resolve missing or pending entries and any mismatch between the plan and the packaged Cinema settings. Check playback, synchronization and the fallback in game when possible. Report which checks you ran.
+For new stages and major redesigns, keep the [stage review](stage-review.md) files beside the ZIPs and outside the archives. Run `python -B scripts/stage_review.py DIR --final` before delivery, including ZIP-only requests. For a separate chart-only review use `--final --packages ZIP_DIR`. Resolve missing or pending entries and any mismatch between the plan and the packaged Cinema settings. Check playback, synchronization and the fallback in game when possible. Report which checks you ran.
 
 Group the results by `use`, `reference`, `skip`, `na` and `defer`. Give counts, song IDs and reasons. For each deferral, name the blocker and fallback. Honor explicit playback requests. Otherwise a fully reviewed batch can omit Cinema entirely.
 
 ## Difficulty labels
 
 Keep the credited artist, title and mapper in their own fields. Use the song's real subtitle only where appropriate. A characteristic is a selectable mode. A difficulty is a slot inside that mode. Tech is a play style. For v2 metadata use a valid base slot such as `ExpertPlus` with its correct rank, then set `_customData._difficultyLabel` to `Tech` on the difficulty. When a characteristic exclusively contains that chart, its own `_customData` can hold `_characteristicLabel` and `_characteristicIconImageFilename`. Include the named icon and check [SongCore](https://github.com/Kylemc1413/SongCore) support and settings. The hover hint, tab icon and difficulty button are distinct. Web and unmodded clients may show the base slot. Document how to find Tech in the description.
+
+## Required limits and forecasts
+
+Record hard user constraints separately from forecasts. Only when requested, add limits keyed by final display names in [the original request](stage-review.md). These values are examples, not defaults.
+
+```json
+{"variants":["Expert+","Expert++","Tech"],"requirements":{"Expert++":{"minNps":5,"stars":[7.4,10]}}}
+```
+
+[Chart checks](../scripts/chart_checks.py) match each characteristic, slot, display name and actual file in the final ZIP. For `minNps` or an average forecast, ffprobe measures the main recording and the checker divides playable color notes by its duration. For a required star range, supply `ratings` on the corresponding review row. Use the SHA-256 of the final difficulty file, its metadata NJS and a model/version or comparison basis. Repeat a point estimate at both ends. Reassess when the file or NJS changes.
+
+```json
+{"ratings":{"Expert++":{"estimate":[7.8,8.4],"basis":"Model version or comparable charts","sha256":"SHA-256 of final chart bytes","njs":16}}}
+```
+
+```text
+python -B scripts/difficulty_gap.py --actual-average 820 150 --min-nps 5 --stars 7.4 10 --required-stars 7.4 10 --estimate 6.2 7.5 --json
+```
+
+`requirementsMet` answers only the hard limits. Partial overlap (`uncertain`), no estimate (`unknown`) and unmet limits (`missed`) remain unresolved. `confirmationRequired` reports a forecast gap of at least 10% before rounding. A successful calculation can still require a decision. Use `--actual-average NOTES SECONDS` only without an average forecast. During unattended work, leave unresolved charts open while continuing the other songs. Delegating preferences does not approve unrequested changes.
+
+### Record only agreed forecasts
+
+In `request-scope.json` key each forecast by song ID and variant. Include only agreed metrics. This example uses average NPS, the sliding five-second peak NPS and estimated stars.
+
+```json
+{"forecasts":{"1":{"Expert++":{"average":[5,6],"peak":[8,10],"stars":[7.4,10]}}}}
+```
+
+`--final` measures the full audio for an average and uses the chart’s tempo changes for a peak, excluding the right endpoint of each window. Resolve unsupported legacy tempo data first. A missing star estimate stays `unknown` and blocks a hard star requirement.
+
+For gaps of 10% or more follow the decision procedure below. **Only after an explicit decision to keep that difference**, add `{"approvedGaps":{"Expert++":{"keep":"value reported by the checker","basis":"where the user accepted this gap"}}}` to that song’s review row. Reuse it for the same gap. Never infer consent from the generated value or delegated recommendations.
 
 ## Compare the finished chart
 
