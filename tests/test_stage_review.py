@@ -1,4 +1,5 @@
 """Exercise both shipped skills offline with synthetic map packages."""
+import io
 import json
 import subprocess
 import sys
@@ -214,7 +215,7 @@ class ReviewCases:
     def isolated_installer(self):
         self.enterContext(patch.dict(sys.modules))
         self.enterContext(patch.object(sys, "path", [str(self.scripts), *sys.path]))
-        for name in ("install_map", "stage_review"):
+        for name in ("install_map", "stage_review", "stage_media"):
             sys.modules.pop(name, None)
         import install_map
 
@@ -222,6 +223,165 @@ class ReviewCases:
         levels.mkdir()
         self.enterContext(patch.object(install_map, "library", return_value=(levels, [levels])))
         return install_map, levels
+
+    def mock_media(self):
+        self.installer, _ = self.isolated_installer()
+        import stage_media
+        import stage_review
+
+        self.key = stage_media.key
+        self.unavailable = set()
+        self.attempts = []
+
+        def fetch(folder, video):
+            source = self.key(video)
+            self.attempts.append(source)
+            if source in self.unavailable:
+                raise OSError("Reference unavailable")
+            return dict(source=source, path="clip.mp4", sha256="a" * 64, bytes=123,
+                        width=10, height=10, duration=12)
+
+        self.enterContext(patch.object(stage_media, "fetch_one", side_effect=fetch))
+        self.acquire = self.enterContext(patch.object(stage_media, "acquire", wraps=stage_media.acquire))
+
+        def run(*args, ok=True):
+            output = io.StringIO()
+            with patch.object(sys, "argv", ["stage_review.py", str(self.root), *args]), \
+                    patch.object(sys, "stdout", output), patch.object(sys, "stderr", output):
+                try:
+                    status = stage_review.main()
+                except SystemExit as error:
+                    status = error.code
+            self.assertEqual(status in (None, 0), ok, output.getvalue())
+
+        return run
+
+    def assert_offline(self):
+        self.acquire.assert_not_called()
+        self.assertEqual(self.attempts, [])
+
+    def test_unattended_failure_retry_and_offline_validation(self):
+        run = self.mock_media()
+        del self.batch["11"]
+        primary, extra, later = "VideoTest01", "VideoTest02", "VideoTest03"
+        self.batch["3"] = dict(audio=primary, kind="lyrics", video=primary, videos=[extra], zip="03.zip")
+        self.batch["6"] = dict(audio=later, kind="visualizer", video=later, zip="06.zip")
+        save(self.sources, self.batch)
+        self.unavailable.add(self.key(extra))
+        run("--init", "--unattended", ok=False)
+        self.assertEqual(self.acquire.call_count, 2)
+        self.assertCountEqual(self.attempts, map(self.key, (primary, extra, later)))
+        rows = json.loads(self.review.read_text(encoding="utf-8-sig"))
+        self.assertEqual(set(rows), {"1", "3", "6"})
+        self.assertTrue(all(row["decision"] == "pending" for row in rows.values()))
+        pending = rows["3"].copy()
+        for song, decision in [("1", AUDIO), ("3", DEFER), ("6", dict(SKIP, at=4))]:
+            rows[song].update(decision)
+            package(self.root / self.batch[song]["zip"])
+        save(self.review, rows)
+        audio = self.root / "01.zip"
+        self.acquire.reset_mock()
+        self.attempts.clear()
+        run(ok=False)
+        rows["3"] = {**pending, **REFERENCE, "at": 5}
+        save(self.review, rows)
+        run("--final", ok=False)
+        with self.assertRaises(ValueError):
+            self.installer.install(audio, game=self.root, check=True)
+        self.assert_offline()
+
+        self.unavailable.clear()
+        run("--fetch")
+        self.assertIn(self.key(extra), self.attempts)
+        retried = json.loads(self.review.read_text(encoding="utf-8-sig"))
+        self.assertEqual(retried["3"]["decision"], "pending")
+        for song in ("1", "6"):
+            for field in ("decision", "stage", "reason"):
+                self.assertEqual(retried[song][field], rows[song][field])
+        run(ok=False)
+        retried["3"].update(dict(REFERENCE, at=5))
+        save(self.review, retried)
+        run("--fetch")
+        unchanged = json.loads(self.review.read_text(encoding="utf-8-sig"))
+        self.assertEqual(unchanged["3"]["decision"], "reference")
+        self.acquire.reset_mock()
+        self.attempts.clear()
+        run()
+        run("--final")
+        status = self.installer.install(audio, game=self.root, check=True)["status"]
+        self.assertEqual(status, "would_install")
+        self.assert_offline()
+
+    def test_unattended_download_precedes_the_playback_decision(self):
+        run = self.mock_media()
+        video = "https://www.youtube.com/watch?v=VideoTest04"
+        self.batch["11"]["video"] = video
+        save(self.sources, self.batch)
+        run("--init", "--unattended")
+        self.assertEqual(self.attempts, [self.key(video)])
+        rows = json.loads(self.review.read_text(encoding="utf-8-sig"))
+        self.assertEqual(rows["11"]["decision"], "pending")
+        rows["1"].update(AUDIO)
+        save(self.review, {**rows, "11": {**rows["11"], **DEFER}})
+        run(ok=False)
+        rows["11"].update(dict(SKIP, at=4))
+        save(self.review, rows)
+        self.acquire.reset_mock()
+        self.attempts.clear()
+        run()
+        self.assert_offline()
+
+    def test_unattended_audio_only(self):
+        run = self.mock_media()
+        del self.batch["11"]
+        save(self.sources, self.batch)
+        run("--init", "--unattended")
+        rows = json.loads(self.review.read_text(encoding="utf-8-sig"))
+        rows["1"].update(AUDIO)
+        save(self.review, rows)
+        run()
+        self.assert_offline()
+
+    def test_shared_link_matches_cinema_id(self):
+        self.batch["11"]["video"] = "https://youtu.be/VideoTest08?si=sample"
+        self.init()
+        package(self.root / "01.zip")
+        package(self.root / "11.zip", dict(CONFIG, videoID="VideoTest08"))
+        self.cli("--final")
+        package(self.root / "11.zip", dict(CONFIG, videoID="VideoTest09"))
+        self.cli("--final", ok=False)
+
+    def test_media_probe_rejects_audio_artwork_only(self):
+        self.isolated_installer()
+        import stage_media
+
+        source = self.root / "recording.mp4"
+        source.write_bytes(b"synthetic clip")
+        sound = dict(codec_type="audio")
+        image = dict(codec_type="video", width=160, height=90, disposition=dict(attached_pic=1))
+        picture = dict(codec_type="video", width=160, height=90, nb_frames="20")
+        with patch.object(stage_media, "binary", return_value="ffprobe"):
+            for streams in ([sound], [image, sound], [picture], [dict(picture, nb_frames="1"), sound]):
+                result = dict(streams=streams, format=dict(duration="2.5"))
+                with patch.object(stage_media, "run", return_value=json.dumps(result)):
+                    with self.assertRaises(ValueError):
+                        stage_media.inspect(source, "VideoTest06")
+            result = dict(streams=[picture, sound], format=dict(duration="2.5"))
+            with patch.object(stage_media, "run", return_value=json.dumps(result)):
+                info = stage_media.inspect(source, "VideoTest06")
+            self.assertEqual((info["duration"], info["width"], info["height"]), (2.5, 160, 90))
+
+    def test_manual_init_never_fetches(self):
+        run = self.mock_media()
+        self.batch["11"]["video"] = "VideoTest05"
+        save(self.sources, self.batch)
+        run("--init")
+        rows = json.loads(self.review.read_text(encoding="utf-8-sig"))
+        rows["1"].update(AUDIO)
+        rows["11"].update(REFERENCE)
+        save(self.review, rows)
+        run()
+        self.assert_offline()
 
     def test_install_check_requires_batch_review_before_writes(self):
         install_map, levels = self.isolated_installer()

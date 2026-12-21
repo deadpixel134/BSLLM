@@ -1,5 +1,7 @@
 # 무대 자료와 제작 도구
 
+[무인 영상 준비](stage-review.md)는 [stage_media.py](../scripts/stage_media.py)에서 `yt-dlp` 실행 파일 또는 Python 모듈, `ffprobe`(`FFPROBE` 또는 PATH), 스트림을 합칠 때는 FFmpeg를 써. 검토·최종 검사·설치는 영상을 다운로드하지 않아.
+
 경로 예시는 스킬 폴더 기준이야. 자료는 로컬에서만 열어. 새 곡의 음원과 실제 본 장면이 우선이야. [해석과 선택](stage-direction.md)을 먼저 읽고 이번 단계에 필요한 도구만 써. 해시·목록·개인 경로를 외부 질의나 배포 ZIP에 넣지 마.
 
 ## 실행에 필요한 것

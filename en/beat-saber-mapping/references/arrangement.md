@@ -2,7 +2,9 @@
 
 ## Source and timing
 
-Use an authorized local file when available. For a video link, offer a download for reference before listening when the user is available. In unattended mode, keep inaccessible video in the [source list](stage-review.md), defer the check and continue with permitted material. If yt-dlp is unavailable, ask before installing it. A refusal still permits working with supplied audio. Keep the source edit, reference video and packaged audio distinct. Record version, duration, start trim, padding and sample rate. When listening is unavailable, identify the missing material and limit conclusions to what was actually inspected.
+Use verified local media when available. For unattended work, [fetch every assigned reference](stage-review.md) before listening. Keep alternate videos even when the map uses another recording. Inspect a supplied song video of unknown type. An audio extract or a thumbnail cannot establish the moving image. Report failed downloads and retry them while work continues on other songs.
+
+In interactive work, offer a download before listening if permission is open. Respect explicit download restrictions. A refusal still permits working with supplied audio. Installing missing software requires separate authorization in either mode. Keep the source edit, reference video and packaged audio distinct. Record version, duration, start trim, padding and sample rate. When listening is unavailable, identify the missing material and limit conclusions to what was actually inspected.
 
 Listen from the pickup through the decay. Mark changes in pulse, singer, register, accompaniment, syncopation and density. Log the original timestamp of a hook, a sparse phrase and the fastest sustained passage. Compare the video for gestures, cuts, repeated silhouettes and camera movement. Use a detail only if it can be expressed legibly in the target environment.
 
