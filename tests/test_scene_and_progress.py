@@ -36,6 +36,119 @@ class Cases(Fixture):
     def progress(self, key="1"):
         return self.prog.Progress(self.root, key)
 
+    def test_rendered_bundle_must_match_package_and_explicit_asset_references(self):
+        # Test metadata and handoffs only. No real game or assets.
+        import hashlib
+        q = self.sr.quality_review
+        archive = self.root / "scene.zip"
+        bundle = self.work / "bundleWindows2021.vivify"
+        log = self.work / "bundle-check.json"
+        raw = b"UnityFS\x00mock-bundle"
+        prefab = "assets/plaza/clock.prefab"
+        material = "assets/plaza/face.mat"
+
+        def check(*, crc=234, prefix="assets/", proof=True, handed=True, packaged=True,
+                  data=raw, entries=None, digest=None):
+            def edit(info, diffs, files):
+                info["_customData"] = {"_assetBundle": {"_windows2021": crc}}
+                if packaged:
+                    files[bundle.name] = data
+                # A typo in only the last difficulty must still be noticed.
+                name = "chart-2.dat"
+                chart = json.loads(files[name])
+                chart["customData"] = dict(customEvents=[
+                    dict(b=0, t="InstantiatePrefab", d=dict(asset=prefab)),
+                    dict(b=2, t="SetMaterialProperty", d=dict(asset=prefix+"plaza/face.mat"))])
+                files[name] = json.dumps(chart).encode()
+            files = build(archive, edit=edit)
+            targets = {}
+            for name, value in files.items():
+                if name.startswith("chart-") or (name == bundle.name and handed):
+                    path = self.work / name
+                    path.write_bytes(value)
+                    targets[str(path)] = hashlib.sha256(value).hexdigest()
+            if proof:
+                save(log, dict(sha256=digest or hashlib.sha256(data).hexdigest(),
+                               crc=234, entries=entries if entries is not None else [prefab, material]))
+                targets[str(log)] = hashlib.sha256(log.read_bytes()).hexdigest()
+            return q.merged_files({"stage": dict(files=targets)}, ["stage"], archive)
+
+        check()
+        for case in [dict(crc=235), dict(crc=True), dict(prefix="assets/x/"), dict(proof=False),
+                     dict(handed=False), dict(data=b"truncated"), dict(digest="d"*64),
+                     dict(entries=[material]), dict(entries=[])]:
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                check(**case)
+        # A reviewed bundle that is missing from the actual archive.
+        bundle.write_bytes(raw)
+        with self.assertRaises(ValueError):
+            check(packaged=False)
+
+    def test_shared_passages_group_all_blocks_at_a_time(self):
+        first, second = self.work/"a.zip", self.work/"b.zip"
+        def fixture(tweak):
+            def alter(info, descriptors, files):
+                for i in range(len(descriptors)):
+                    key = f"chart-{i}.dat"
+                    # Twelve attacks. At beat 5 there are two colours on the same beat.
+                    notes = [dict(b=n+tweak, c=n%2, x=n%4, y=0, d=n%2) for n in range(12)]
+                    notes.append(dict(b=5+tweak, c=0, x=0, y=1, d=3, a=10 if i else 0))
+                    data = json.loads(files[key])
+                    data["colorNotes"] = notes[::-1] if tweak else notes
+                    files[key] = json.dumps(data).encode()
+            return alter
+        build(first, edit=fixture(0))
+        build(second, version=4, edit=fixture(8))
+        fn = self.sr.pattern_review.shared_passages
+        r = fn([("a", "1", first), ("b", "2", second)])
+        self.assertEqual([m["firstBeat"] for m in r["shared"][0]], [0, 8])
+        self.assertEqual(r["charts"]["a"]["pairs"][0]["sharedTimes"], 12)
+        self.assertEqual(r["charts"]["a"]["pairs"][0]["sameBlocksAtTime"], 11)
+        self.assertFalse(fn([("a", "1", first), ("b", "1", second)])["shared"])
+        with self.assertRaises(ValueError):
+            fn([("a", "1", first), ("a", "2", second)])
+
+    def test_legacy_and_separate_note_data_and_short_passages(self):
+        pr = self.sr.pattern_review
+        old = dict(_version="2.0.0", _notes=[dict(_time=1, _type=0, _cutDirection=5), dict(_time=1, _type=3)])
+        new = dict(version="4.0.0", colorNotes=[dict(b=1, i=0)], colorNotesData=[dict(d=5)])
+        self.assertEqual(pr.attack_rows(old, "a"), pr.attack_rows(new, "b"))
+        new["colorNotesData"][0]["a"] = "unknown"
+        self.assertIsNone(pr.attack_rows(new, "b"))
+        a = self.work/"short.zip"
+        build(a, notes=11)
+        one = pr.shared_passages([("one", "1", a)])
+        self.assertEqual(one["charts"]["one"]["windows"]["chart-0.dat"], 0)
+        self.assertFalse(one["shared"])
+
+    def test_identical_local_names_in_different_review_folders(self):
+        a, b = self.work/"a.zip", self.work/"b.zip"
+        build(a)
+        build(b, version=4, edit=lambda info, rows, files: files.update({"song.ogg": b"second audio"}))
+        local = dict(audio="song.ogg")
+        remote = dict(audio="https://example.org/audio")
+        self.assertNotEqual(self.sr.comparison_source(local, a), self.sr.comparison_source(local, b))
+        self.assertEqual(self.sr.comparison_source(remote, a), self.sr.comparison_source(remote, b))
+
+    def test_cut_vectors_and_unrotated_arrows(self):
+        flow = importlib.import_module("edition.flow_review")
+        notes = [dict(b=i, c=i%2, x=2, y=0, d=i, a=0) for i in range(9)]
+        chart = dict(colorNotes=notes[::-1])
+        rows = flow.cuts(chart)
+        self.assertEqual("".join(n["arrow"] for n in rows), "↑↓←→↖↗↙↘·")
+        self.assertEqual([n["heading"] for n in rows], [90, 270, 180, 0, 135, 45, 225, 315, None])
+        notes[1].update(a=-30, customData=dict(coordinates=[-1, 1], track="sweep"))
+        notes[2].update(b=1, a=30)
+        pair = flow.cuts(chart, 1, 2)
+        self.assertEqual([n["heading"] for n in pair], [210, 240])
+        self.assertEqual(pair[1]["xy"], [1, 1])
+        self.assertEqual(pair[1]["color"], 1)
+        self.assertTrue(pair[1]["transform"])
+        self.assertEqual(pair[1]["arrow"], "↓")
+        self.assertEqual(pair[1]["offset"], -30)
+        with self.assertRaises(ValueError):
+            flow.cuts(chart, 12, 11)
+
     def test_only_factual_lyric_decisions(self):
         rows = self.start()
         first = rows["1"]
@@ -51,6 +164,60 @@ class Cases(Fixture):
         first["lyrics"]["mode"] = "stage"
         save(self.review, rows)
         self.cli(ok=False)
+
+    def test_guide_paths_can_be_wrong_despite_matched_heads_and_tails(self):
+        g = self.sr.pattern_review.guides
+        grid = [(k, 0, 0, 0, d) for k, d in enumerate([4, 7, 4, 5])]
+        grid.append((.25, 1, 1, 1, 1))
+        arcs = [dict(b=b, tb=b+1, d=d, tc=tc, m=2) for b, d, tc in ((0, 4, 7), (1, 7, 4))]
+        chart = {"version": "3.3.0", "sliders": arcs}
+        self.assertNotIn("review", g(chart, grid))
+        arcs.insert(1, dict(b=0, tb=3, d=4, tc=5, m=1, mu=-.1))
+        result = g(chart, grid)
+        self.assertEqual(result["matched"], 3)
+        self.assertEqual(result["review"], {"midAnchor": [1], "overlap": [0, 1, 2],
+                                             "interveningNote": [1], "multiplier": [1]})
+
+    def test_guide_mid_anchor_and_invalid_tail_control(self):
+        g = self.sr.pattern_review.guides
+        guide = dict(b=0, tb=1, tx=1, d=0, tc=1, tmu=None, m=1)
+        chart = {"version": "3.0.0", "sliders": [guide]}
+        grid = [(0, 0, 0, 0, 0), (1, 0, 1, 0, 1)]
+        result = g(chart, grid)
+        self.assertEqual(result["review"], {"midAnchor": [0], "multiplier": [0]})
+        guide.update(m=0, tmu=0, mu=0)
+        self.assertNotIn("review", g(chart, grid))
+
+    def test_reading_and_main_scene_may_have_different_cues(self):
+        rows = self.start()
+        rows["1"].update(lyrics=dict(mode="stage", reason="Two lines from a question", beat=2.25,
+                                     withWords="Letters ring the bell", withoutWords="The bell swings"),
+                         scenes=[dict(beat=2.25, sound="Phone", change="A word appears",
+                                      target="track:glyph-1", words="track:glyph-0"),
+                                 dict(beat=2.75, sound="Drum fill", change="Street fills with light",
+                                      target="track:glyph-2")])
+        save(self.review, rows)
+        build(self.root / "7.zip")
+        def edit(info, entries, files):
+            for i in range(3):
+                movement(info, entries, files, part=i)
+        build(self.root / "1.zip", edit=edit)
+        judge(self)
+        place = Path(self.sr.inspect_song(self.root, "1")["saveAs"])
+        report = json.loads(place.read_text(encoding="utf-8"))
+        stage = report["stage"]
+        stage["beat"] = 2.75
+        save(place, report)
+        self.assertIn("stage.wordsBeat", self.cli("--final", ok=False))
+        stage["wordsBeat"] = 2.5  # Inside track lifetime but no such reviewed cue
+        save(place, report)
+        self.assertIn("words cue", self.cli("--final", ok=False))
+        stage["wordsBeat"] = 2.25
+        save(place, report)
+        self.cli("--final")
+        stage["words"] = ""
+        save(place, report)
+        self.assertIn("reading window", self.cli("--final", ok=False))
 
     def test_actual_words_track_and_time_in_every_variant(self):
         rows = self.start()
@@ -98,6 +265,49 @@ class Cases(Fixture):
         chart = dict(customData=dict(environment=env, customEvents=events))
         self.assertEqual(self.sr.scene_review.timeline(chart)[1][0]["returns"], 4)
 
+    def test_same_movements_with_different_graphics(self):
+        def animated(index, *, varied=True, v4=False):
+            p = self.work / f"scene-{index}.zip"
+            def edit(info, entries, files):
+                events = []
+                for j in range(8):
+                    line = [0, 2, 1, -3] if j % 2 and varied else [4, -3, 1, 0]
+                    for i in range(4+index):
+                        tag = f"shape-{index}-{j}-{i}"
+                        positions = [[i+v*(-1)**index*(index+1), i, 25, n/3] for n, v in enumerate(line)]
+                        events.append(dict(b=j*(4+index), t="AnimateTrack", d=dict(track=tag,
+                                           duration=2, position=positions)))
+                if v4:
+                    names = ["lights.dat"]
+                else:
+                    names = [e["_beatmapFilename"] for e in entries]
+                for name in names:
+                    data = json.loads(files[name])
+                    data["customData"] = dict(customEvents=events)
+                    files[name] = json.dumps(data).encode()
+            build(p, version=4 if v4 else 2, edit=edit)
+            return p
+        a, b, c = animated(0), animated(1, v4=True), animated(2, varied=False)
+        sample = self.sr.scene_review.shared_motion
+        output = sample([("a", "first", a), ("b", "second", b), ("c", "third", c)])
+        self.assertEqual(set(output["windows"]["b"].values()), {3})
+        self.assertEqual(set(output["windows"]["c"].values()), {0})
+        hit, = output["shared"]
+        self.assertEqual(hit["axis"], "x")
+        self.assertEqual([v["song"] for v in hit["examples"]], ["a","b"])
+        self.assertEqual(hit["examples"][0]["occurrences"], 2)
+        self.assertEqual(hit["examples"][1]["beats"], [0, 5, 10, 15, 20, 25])
+        self.assertFalse(sample([("a", "same", a), ("b", "same", b)])["shared"])
+
+    def test_static_and_aliased_tracks_are_not_a_motion_sequence(self):
+        line = [[0, 0, 25, 0], [1, 0, 28, .2], [0, 0, 24, 1]]
+        events = [dict(b=i, t="AnimateTrack",
+                       d=dict(track=["a", "b", "c"], duration=4, position=line)) for i in range(8)]
+        events += [dict(b=i, t="AnimateTrack", d=dict(track=str(j), duration=4,
+                       position=[1, 7, 9])) for j in range(6) for i in range(8)]
+        data = dict(customData=dict(customEvents=events))
+        self.assertFalse(list(self.sr.scene_review.motion_windows(data)))
+
     def test_resume_a_single_worker_and_recheck_dependents(self):
         rows = self.start()
         job = self.progress()
@@ -127,9 +337,48 @@ class Cases(Fixture):
         self.assertEqual([states[r]["state"] for r in ("brief", "chart", "stage", "package")],
                          ["ready", "stale", "ready", "stale"])
         self.assertNotIn("install", states)
+        self.assertEqual(states["chart"]["recordedState"], "ready")
         self.assertEqual(self.progress("7").status()["chart"]["state"], "missing")
         self.a.write_text("Updated source", encoding="utf-8")
         self.assertTrue(all(s["state"] == "stale" for s in self.progress().status().values()))
+
+    def test_quota_block_after_unsaved_edits_remains_visible(self):
+        self.start()
+        work = self.progress()
+        work.save("brief", "ready", "Assign both roles", [self.a])
+        work.save("chart", "working", "Check bar 34", [self.b], agent="rhythm")
+        work.save("stage", "ready", "Compare lighting", [self.c], agent="stage")
+        self.b.write_text("bar 34 in progress", encoding="utf-8")
+        prior = self.progress().status()["chart"]
+        self.assertEqual((prior["state"], prior["recordedState"]), ("stale", "working"))
+        self.progress().save("chart", "blocked", "Quota exhausted after bar 33")
+        current = self.progress()
+        saved = current.status()["chart"]
+        self.assertEqual((saved["state"], saved["recordedState"]), ("stale", "blocked"))
+        self.assertEqual((saved["agent"], saved["next"]), ("rhythm", "Quota exhausted after bar 33"))
+        self.assertIn(str(self.b), saved["recheck"])
+        self.assertEqual(current.status()["stage"]["state"], "ready")
+        with self.assertRaises(ValueError):
+            current.save("package", "working", "Combine")
+        current.save("chart", "working", "Review bar 34", [self.b])
+        verified = self.progress().status()["chart"]
+        self.assertEqual(verified["state"], "working")
+        self.assertNotIn("recordedState", verified)
+        self.assertNotIn("recheck", verified)
+
+    def test_failed_flush_keeps_old_checkpoint_and_no_partial_record(self):
+        self.start()
+        work = self.progress()
+        work.save("brief", "ready", "Assign both roles", [self.a])
+        work.save("chart", "working", "Bar 31", [self.b], agent="rhythm")
+        def files():
+            return {x.name: x.read_bytes() for x in work.root.iterdir() if x.is_file()}
+        original = files()
+        with patch.object(self.prog.os, "fsync", side_effect=OSError("Interrupted write")):
+            with self.assertRaisesRegex(OSError, "Interrupted write"):
+                work.save("chart", "blocked", "Quota exhausted after bar 33")
+        self.assertEqual(files(), original)
+        self.assertEqual(self.progress().status()["chart"]["next"], "Bar 31")
 
     def test_stage_resume_follows_lyrics_but_not_later_ratings(self):
         rows = self.start()

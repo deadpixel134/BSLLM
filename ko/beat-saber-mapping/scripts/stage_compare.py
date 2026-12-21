@@ -15,10 +15,12 @@ else:
 
 
 def offset_at(report, t):
-    if report["state"] == "single":
+    # Only explicit offsets lack a measured interval. A single verified run
+    # may still have an unverified introduction or tail.
+    if report["state"] == "single" and "intervals" not in report:
         offset = report["videoMinusAudio"]
     else:
-        hits = [p for p in report["intervals"] if p["audio"][0] <= t <= p["audio"][1]]
+        hits = [p for p in report["intervals"] if p["audio"][0] <= t < p["audio"][1]]
         if len(hits) != 1:
             raise ValueError(f"Unconfirmed or edited passage at {t}s. Check the local alignment.")
         offset = hits[0]["videoMinusAudio"]

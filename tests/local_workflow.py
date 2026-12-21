@@ -15,6 +15,30 @@ from test_request_scope import Fixture, build, digest, save, scene
 
 
 class Pipeline(Fixture):
+    def test_decode_local_previews_without_requiring_audio(self):
+        exe = self.sr.stage_media.binary("ffmpeg")
+        check = self.sr.quality_review.visual
+        from unittest.mock import patch
+        def make(name, *options):
+            p = self.work / name
+            subprocess.run([exe, "-nostdin", "-v", "error", "-y", "-f", "lavfi", *options, str(p)],
+                           check=True, timeout=30)
+            return p
+        for name in ("silent.mp4", "motion.mov"):
+            p = make(name, "-i", "testsrc2=size=128x72:rate=12:duration=1", "-an", "-c:v", "mpeg4")
+            self.assertTrue(check(p))
+            p.write_bytes(p.read_bytes()[:36])
+            self.assertFalse(check(p))
+        for name in ("view.png", "view.jpg"):
+            p = make(name, "-i", "color=size=80x60", "-frames:v", "1")
+            self.assertTrue(check(p))
+            with patch.dict(sys.modules, {"PIL": None}):
+                self.assertTrue(check(p))
+            p.write_bytes(p.read_bytes()[:34])
+            self.assertFalse(check(p))
+        p = make("just-audio.mp4", "-i", "sine=frequency=440:duration=1", "-c:a", "aac")
+        self.assertFalse(check(p))
+
     def test_download_repair_review_package_and_install(self):
         served = self.work / "served"
         served.mkdir()

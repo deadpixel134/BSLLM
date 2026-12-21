@@ -220,6 +220,22 @@ def review(chart, start=-math.inf, end=math.inf, gimmicks=(), hjd=None, rotation
     return result
 
 
+def cuts(chart, start=-math.inf, end=math.inf):
+    """Show the base arrow and angle separately. Static coordinates use unmirrored grid axes."""
+    if not start < end:
+        raise ValueError("Expected start beat before end beat")
+    arrows = {0: "→", 45: "↗", 90: "↑", 135: "↖", 180: "←", 225: "↙", 270: "↓", 315: "↘"}
+    result = []
+    for raw in chart["colorNotes"]:
+        note = decode(raw)
+        if start <= note.beat < end:
+            arrow = "·" if note.direction == 8 else arrows[ANGLES[note.direction] % 360]
+            result.append(dict(beat=note.beat, color=int(note.hand), xy=[note.x, note.y],
+                               d=int(note.direction), arrow=arrow, offset=note.offset,
+                               heading=note.heading(), transform=note.transform))
+    return sorted(result, key=lambda item: item["beat"])
+
+
 def interval(value):
     try:
         left, right = value.split(":")
@@ -238,10 +254,13 @@ def main():
     p.add_argument("--hjd", type=float, help="같은 쪽 후속 노트를 검사할 실제 HJD(박)")
     p.add_argument("--rotation", type=float, default=90, help="최소 회전량 선별 기준(도)")
     p.add_argument("--examples", type=int, default=3)
+    p.add_argument("--cuts", action="store_true", help="실제 박·색·좌표·화살표와 추가 회전을 표시")
     args = p.parse_args()
     try:
         chart = read_chart(args.path, args.member)
         result = review(chart, args.start, args.end, args.gimmick, args.hjd, args.rotation, args.examples)
+        if args.cuts:
+            result["cuts"] = cuts(chart, args.start, args.end)
         print(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=2))
     except (BadZipFile, OSError, ValueError, TypeError, OverflowError) as exc:
         p.error(str(exc))

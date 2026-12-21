@@ -79,12 +79,18 @@ python -B -X utf8 scripts/swing_time.py ExpertPlusStandard.dat --bpm 161 --hand 
 
 ## 4. 읽기 전용 빠른 검사
 
+다음 타격이 늦게 보이면 [노트 사이의 가림](stage-readability.md#앞-블록이-다음-방향을-가릴-때)을 보고, 마지막 순간과 그 전에 미리 읽을 수 있었던 구간을 구분해.
+
 스킬 폴더에서 실행해. 아래 수치는 명령 예시야. `--hjd`에는 그 구간의 실제 점프 설정에서 확인한 박 수를 넣어. 모르면 생략하고 중단 중앙 노트 위치를 먼저 봐.
 
 ```text
 python -B -X utf8 scripts/flow_review.py "경로/ExpertPlusStandard.dat"
 python -B -X utf8 scripts/flow_review.py "맵.zip" --member ExpertPlusStandard.dat --start 32 --end 64 --gimmick 40:52 --hjd 2 --examples 4
 ```
+
+패리티 모델이 리셋을 예측했다면 손별로 스택과 이어 베기를 묶은 스윙이 실제 타격에 맞는지 대조해. 수평 베기는 앞뒤로 자세가 확실한 타격까지 따라가. 회복 시간과 손목의 경로, 반대손까지 보고 회전을 살릴지 수정할지 결정해.
+
+짧은 구간의 실제 손동작을 설명할 때는 명령에 `--cuts`를 붙여 같은 박의 타격을 전부 대조해. `arrow`는 원래 화살표, `offset`은 추가 회전각, `heading`은 둘을 합친 각도야. 오른쪽이 0도, 위가 90도이고 점은 방향이 없어. `color`는 원본 색 번호야. 미러 설정과 움직이는 노트는 실제 화면으로 확인해.
 
 - v3 `colorNotes`와 정적 Noodle 좌표 기준이야. 범위는 시작 포함·끝 제외야. `--gimmick`을 반복해 일반·안무를 구분해. 같은 박에 다른 노트가 섞이면 손과 블록을 직접 대조해. 검사 구간에 들어오는 직전 연결도 봐. 위치와 각도 건수는 한 노트에서 겹칠 수 있어.
 - `adjacent_pairs`는 맞닿은 양손 동시타 수야. `adjacent_path_risk`에는 간섭 후보를 쌍당 한 번만 세. `precut_hands`는 반대색 노트 가까이 진입하는 손, `close_phase`는 두 경로가 가까워지는 구간(`pre_cut` 진입, `follow_through` 복귀), `min_gap_cells`는 같은 순간의 최소 간격이야. 점이나 트랙·회전 등이 있으면 `adjacent_path_review`로 분리해.

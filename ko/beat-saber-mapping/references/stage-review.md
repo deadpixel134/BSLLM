@@ -97,6 +97,10 @@ python -B scripts/stage_review.py DIR --capture songs.txt --mode unattended --de
 
 `use`는 주 영상과 음원의 시작·중간·끝에서 같은 소리를 찾아 `sync`에 `[[맵 초, 영상 초], ...]`로 적어. `[[2,0],[32,30],[62,60]]`이면 `offsetMs`는 `-2000`이야. 주 영상의 관찰 시각 쌍이나 동기화 지점이 설정과 100ms 넘게 어긋나면 실패해. [시각 대조](stage-tools.md#영상의-시간-맞추기)로 구간 사이의 전환도 확인해. 편집이 다른 영상을 일정 오프셋으로 전곡에 강제하지 마. 일치하는 일부만 쓸 때는 `excerpt`와 `coverage`에 경계와 나머지 구간의 처리를 남겨.
 
+밝은 곳과 어두운 곳에서 영상을 껐다 켜며 인물·글자·소품이 읽히는지 같은 시각에 비교해. [색 혼합](https://github.com/Kevga/BeatSaberCinema/blob/163de5dc8b6167e7a5ab0c2276b3a7c1483f2a6c/BeatSaberCinema/Screen/ScreenController.cs#L262-L285)에서 영상의 검은 부분까지 밝아지면 겹치는 빛과 위치를 먼저 조정해. 화면 뒤의 빛을 막는 `transparency`와 색을 섞는 `colorBlending`은 별개야. 곡에서 값을 정했다면 검토 행과 설정에 동일하게 `true` 또는 `false`를 적어. 생략하거나 `null`이면 사용자의 설정을 따라. 시스템 설정은 그대로 둬.
+
+속도를 조절했다면 검토 행과 설정에 같은 `playbackSpeed`를 적어. [영상 초](https://github.com/Kevga/BeatSaberCinema/blob/163de5dc8b6167e7a5ab0c2276b3a7c1483f2a6c/BeatSaberCinema/Screen/PlaybackController.cs#L163-L180)는 `맵 초 × 배속 + offsetMs / 1000`이야. 기본은 1배야. `endVideoAt`은 영상 초로 적고 마지막 단서가 사라지기 전에 화면이 어두워지지 않는지 확인해.
+
 ### 구절과 완성본을 연결해
 
 무대가 있는 곡마다 기존 검토 행에 아래 항목을 더해. 보컬이 중심이면 [가사와 소품을 함께 쓰는 안](stage-direction.md#가사를-읽을-시간을-남겨)을 같은 호흡에서 글자 없이 연출한 안과 비교해. 공식 문구·이번 가창 시점과 읽을 시간을 확인해. 영상에 작은 자막이 있어도 직접 만든 짧은 구절은 별도로 검토해. 전곡 자막이나 개별 낱말 강조를 기본값으로 두지 마.
@@ -122,5 +126,7 @@ python -B scripts/stage_review.py DIR --capture songs.txt --mode unattended --de
 ### 4. 실제 결과를 대조해
 
 1. 구현 전 `python -B scripts/stage_review.py DIR`을 실행해. 누락·중복·원 요청 변경·미검토를 해결해.
-2. [완성본과 대안을 직접 검토](quality.md)한 뒤 ZIP만 전달해도 `python -B scripts/stage_review.py DIR --final`로 실제 묶음을 확인해. 채보 전용은 `--packages ZIP_DIR`을 더해. 자료·검토·백업은 ZIP 밖에 둬. 직접 재생할 때만 루트에 `cinema-video.json`을 두고 해당 `videoID` 또는 `videoUrl`과 `offset`(ms)을 대조해. 허용된 로컬 전용 `videoFile`이면 ZIP 안의 실제 파일도 확인해. 공개용에는 영상 원본을 넣지 마.
+2. [완성본의 핵심 구간을 확인](quality.md)한 뒤 ZIP만 전달해도 `python -B scripts/stage_review.py DIR --final`로 실제 묶음을 확인해. 채보 전용은 `--packages ZIP_DIR`을 더해. 자료·검토·백업은 ZIP 밖에 둬. 직접 재생할 때만 루트에 `cinema-video.json`을 두고 `videoID`(YouTube ID)나 `videoUrl`(전체 주소) 중 하나와 `offset`(ms)을 대조해.
 3. [설치](install.md) 대상만 설치해. 요청·제외·완료·보류 번호와 판본, 결정 근거와 실제 확인 범위를 보고해. 검사는 자료와 기록의 일치를 확인해. 직접 감상, 조합의 적절성, 실기에서의 동작은 별도로 검증해.
+
+허용된 로컬 전용 `videoFile`은 ZIP 안의 파일을 대조해도 재생을 보장하지 않아. [Cinema 1.7.12의 파일 판정](https://github.com/Kevga/BeatSaberCinema/blob/163de5dc8b6167e7a5ab0c2276b3a7c1483f2a6c/BeatSaberCinema/Video/VideoConfig.cs#L173-L196)에는 ID나 URL도 필요해. 대상 버전의 다운로드 상태와 재생을 확인해. 공개용에는 영상을 넣지 마.

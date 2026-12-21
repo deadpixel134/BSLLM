@@ -6,8 +6,9 @@
 
 ## 실행에 필요한 것
 
-Python 3.12 이상을 권장해. [곡별 무대 검토](stage-review.md), [기본 배치와 SVG 미리보기](stage-focus.md#일반-python으로-시작하기), 환경 구조 검사와 [판본별 점프 확인](../scripts/stage_variants.py)은 파이썬 표준 라이브러리로 실행해. 헤드셋이나 별도 XR 도구가 없어도 돼. 필요한 단계에서만 다음 의존성을 확인해.
+Python 3.12 이상을 권장해. [무대 계획 검토](stage-review.md), [기본 배치와 SVG 미리보기](stage-focus.md#일반-python으로-시작하기), 환경 구조 검사와 [판본별 점프 확인](../scripts/stage_variants.py)은 파이썬 표준 라이브러리로 실행해. 헤드셋이나 별도 XR 도구가 없어도 돼. 필요한 단계에서만 다음 의존성을 확인해.
 
+- [검토 자료](quality.md)를 읽을 때 SVG는 기본 도구로 확인해. PNG·JPEG·WebP는 Pillow나 FFmpeg, 동영상은 FFmpeg가 필요해. 시간순 화면과 유사 장면 비교에는 NumPy와 Pillow를 쓰고 영상·음원을 열 때는 FFmpeg를 더해.
 - 연습 장면 생성과 [음량 측정·출력](audio-levels.md)은 PATH나 `FFMPEG` 환경 변수로 FFmpeg를 찾아. 인코딩은 libvorbis, 음량 측정은 ebur128을 지원하는 빌드를 써.
 - `stage_sight`, `stage_readability`, 가사 동작·전환 검사와 `stage_variants --span`에는 NumPy가 필요해.
 - 영상과 음원 동기화, `map_loudness --compare`에는 FFmpeg와 NumPy, SciPy가 필요해.
@@ -28,7 +29,7 @@ Python 3.12 이상을 권장해. [곡별 무대 검토](stage-review.md), [기�
 python -B -X utf8 scripts/stage_sync.py "project/song.egg" "project/authorized.mp4" --anchors
 ```
 
-영상 초 = 음원 초 + `videoMinusAudio`야. `intervals` 안에서 적용해. `single`도 검증 범위 밖의 앞뒤 무음까지 보장하지 않아. `partial`은 구간별 차이만 쓰고 `unconfirmed`는 청취·화면으로 수동 대조해. 반복 후렴·대사·관중 소리·잘린 영상·반주 교체를 주의해. 동일 음향도 영상 자체의 편집이나 입 모양은 확인하지 못해. 처음·중간·끝에서 특징적인 발음과 화면의 변화를 직접 대조해. `trimmedBoundaries`는 두 가지 시간차가 충돌해 남겨 둔 빈 구간이야. 5초보다 짧거나 음성 트랙 없는 영상에는 실행하지 마.
+원속도에서 영상 초 = 음원 초 + `videoMinusAudio`야. 화면보다 늦게 시작한 소리와 중간에 빈 시간도 영상 시계에 남겨. 자동 비교는 `intervals`의 시작부터 끝 직전까지만 해. `single`도 검증 범위 밖의 앞뒤 무음까지 보장하지 않아. `partial`은 구간별 차이만 쓰고 `unconfirmed`는 청취·화면으로 수동 대조해. 반복 후렴·대사·관중 소리·잘린 영상·반주 교체를 주의해. 동일 음향도 영상 자체의 편집이나 입 모양은 확인하지 못해. 처음·중간·끝에서 특징적인 발음과 화면의 변화를 직접 대조해. `trimmedBoundaries`는 두 가지 시간차가 충돌해 남겨 둔 빈 구간이야. 5초보다 짧거나 음성 트랙 없는 영상에는 실행하지 마.
 
 [Cinema 설정](https://github.com/Kevga/BeatSaberCinema/blob/master/README.md)에서 환경·거리·회전·높이·곡률·추가 화면과 비디오 비율을 확인해. 설정 `offset`은 ms야. 동기화 결과를 덮어쓰지 말고 시각이 맞는지 확인해. 평면 정면에서 폭은 높이 × 영상 비율, 수평각은 2 atan(폭 / (2 × 거리))야. 곡면이나 회전한 영상은 실제 모서리를 투영해. `z`가 음수거나 별도 트랙이 제어하면 기본 정면으로 간주하지 마. 화면에 자막이 이미 읽히는 순간은 별도 가사를 거둬. 파일이 없을 때도 빛과 구도만으로 음악의 변화가 남게 해.
 
@@ -94,10 +95,12 @@ python -B -X utf8 scripts/stage_sight.py "B/before/ExpertPlusStandard.dat" "B/Ex
 python -B -X utf8 scripts/stage_sight.py "A/before/ExpertStandard.dat" "A/ExpertStandard.dat" --proof "A/bundle-check.json" --span 102 130
 ```
 
+- `--near`와 `--far`는 노트 접근 범위야. `cameraDepth.boundsM`은 정면 기준 무대 상자의 앞뒤 극값이야. 대상 카메라의 값을 확인했을 때 `--camera-clip 가까운m 먼m`으로 잘린 트랙과 시각을 봐. `Outside`는 상자 전체가 범위 밖이고 `Crossing`은 경계에 걸려. 모르면 `checked`가 거짓으로 남아. 거리와 크기를 함께 늘린 소품은 양안 깊이감도 비교해. Vivify 메시와 셰이더, 실행 중 카메라 변경은 따로 확인해.
 - `--span`은 음원 초로 시작 포함·끝 제외야. 한 번에 180초 안쪽으로 잘라서 돌려. 기본 초당 60회, 눈 높이와 양옆·상하를 조합한 5개 시점, 깊이 2.7 m부터 초기 접근 시작점까지, 0.52m 접근 상자야. `--preset`으로 [프리셋](stage-preset.json)과 같은 형식의 프로젝트 값을 넣고 `--near`, `--far`, `--fps`, `--pad`를 조정할 수 있어. `--pad`는 노트에만 적용해. HUD의 가장자리에 여백을 요구하지 마.
 - [점프 전과 자막 가림](stage-readability.md)도 확인해. `--near 0.65 --motion`으로 판정 지점까지 보고, 실제 리플레이의 `--jump-distance`(전체 JD, m)나 `--player-offset`(추가 박자) 중 하나만 적용해 기본값과 비교해. `--height-offset`은 정점의 높이 보정(m)이야. `jump`와 `croppedApproach`로 빠진 구간을 확인해. `frames.noteOcclusion`은 깊이상 노트를 가릴 수 있는 표본, `frames.preJumpOcclusion`은 그중 점프 전 표본이야. 실제 불투명도와 표시 시작은 따로 확인해.
 - **HUD 뒤에서 겹쳐 보이는 건 허용해.** `frames.hudBehind`와 `hudBehindTracks`는 참고용이고 경고하지 않아. 위치·크기·밝기·타이밍은 그대로 둬. 패널 앞에서 겹치는 `hudFront`, 패널 깊이에 걸치는 `hudPlane`, 합성 순서 때문에 실제로 위에 그려지는 `hudOverlay`만 가림 후보로 봐. `--hud-depth`로 측정한 패널 거리(m)를 넣을 수 있어. 기본 7m, 두께 13mm는 시험용 가정이야. 사용한 셰이더가 깊이를 무시하고 앞으로 그리는 게 확인되면 `--over-hud`로 해당 트랙 접두어를 명시해. 화면 후처리나 깊이를 바꾸는 모드는 실제 표시 순서를 따로 봐.
-- `frames.note`는 노트 접근 상자와 겹친 표본 수야. `noteMargin`은 직접 겹침을 포함해 여유가 부족한 표본 수고 기본 1.5°는 검토용이야. `findings`에 트랙·첫 시각·마지막 시각과 첫 시점이 있어. 사이에 비는 시각도 있고 여러 눈과 트랙이 겹친 프레임은 한 번 세. `missingSamples`와 `noteCheck`를 보고 짧아서 못 본 장식이나 노트가 없는 구간을 구분해. `--strict`는 앞쪽 가림 후보·노트 여유 부족·표본 누락 때 종료값 1, 입력과 지원 범위 오류는 2야. `note`·`noteMargin`·`noteBehind`는 정보용이야. `--strict`에서도 겹침만으로 실패시키지 않아. `noteOcclusion`은 앞이나 깊이 교차 후보, `preJumpOcclusion`은 그중 점프 전이야. `noteUnknown`은 깊이를 더 확인해. 깊이 검사를 무시하는 트랙은 `--overlay 접두사`로 표시하고 `noteOverlay`·`hudOverlay`를 확인해.
+- `frames.note`는 노트 접근 상자와 겹친 표본 수야. `noteMargin`은 직접 겹침을 포함해 여유가 부족한 표본 수고 기본 1.5°는 검토용이야. `findings`에 트랙·첫 시각·마지막 시각과 첫 시점이 있어. 사이에 비는 시각도 있고 여러 눈과 트랙이 겹친 프레임은 한 번 세. `missingSamples`와 `noteCheck`를 보고 짧아서 못 본 장식이나 노트가 없는 구간을 구분해. `--strict`는 앞쪽 가림 후보·클리핑·표본 누락 때 종료값 1, 입력과 지원 범위 오류는 2야. `note`·`noteMargin`·`noteBehind`는 정보용이야. `--strict`에서도 겹침만으로 실패시키지 않아. `noteOcclusion`은 앞이나 깊이 교차 후보, `preJumpOcclusion`은 그중 점프 전이야. `noteUnknown`은 깊이를 더 확인해. 깊이 검사를 무시하는 트랙은 `--overlay 접두사`로 표시하고 `noteOverlay`·`hudOverlay`를 확인해.
+- 긴 벽이나 바닥의 먼 끝만 노트 뒤에 보이는 경우가 있어. 일반 깊이 검사에서는 장식 상자를 해당 노트나 HUD 뒷면까지만 잘라 다시 투영해. 먼 부분에서만 만나는 표본은 `noteBehind`·`hudBehind`로 남겨. 깊이 검사를 무시하는 재질은 `--overlay`에 지정해. `--motion`의 표본 사이 추정은 전체 상자를 쓰므로 깊이를 따로 대조해.
 - **옆으로 움직이거나 커지는 물체는 `--motion`으로 한 번 더 봐.** `edgePasses`에는 한 시점에서 같은 장식의 왼쪽·오른쪽 끝이 노트·폭탄·Arc 또는 체인 양끝의 투영 상자와 만난 구간이 나와. `track`, `cue`, `eye`, `edge`, `start`·`end`(음원 초), `peakDegPerSec`(구간 안에서 가장 빠른 표본 간 각속도)를 확인해. 겹침 여백과 HUD를 빼고 인접한 두 표본 사이의 화면 각도를 선형으로 연결해. 양끝에서 안 겹쳐도 중간에 만나면 그 구간의 깊이를 대조해. `depth=behind`는 통과 기록만 남겨. 그 밖의 교차는 `--strict` 검토 대상이야. 여러 시점과 조각에 걸친 같은 동작을 별개의 가림 횟수로 세지 마. 종료값 1은 해당 구간을 살펴보라는 뜻이야. 노트를 따라가며 원경도 자연스럽게 보였다면 그 근거를 남기고 유지해.
 - 해당 시각에 실제로 구별되는 선이 있는지, 노트가 처음 보이는지, 시선을 빼앗는지 확인해. **경계가 겹친다는 이유로 원경을 빼지 마.** 표본 사이의 급회전·키 변경·등장·소멸과 정지한 큰 면은 이 보간만으로 알 수 없어. 필요하면 `--fps`를 높이고 원속도에서 확인해. `--far`와 `--near`는 실제로 본 접근 구간에 맞춰. 원본부터 부모 트랙이 있는 맵에는 이 CLI를 그대로 쓰지 마. 그 맵의 투영 코드로 부모 변환을 먼저 풀고 `stage_sight.edge_intervals`에 앞뒤 두 시각의 동일한 조각과 노트를 각각 N×4 각도 배열로 넘길 수 있어.
 - **그 시각의 직전과 직후를 그려 봐.** ‘한 칸 더’는 아래 획이 접근할 때 실제 판독을 방해해 문구와 원호를 위로 옮겼어. 연주곡에서는 곡선이 HUD 뒤를 지나도록 그대로 뒀어. 같은 화면 크기로 보이도록 깊이와 실물 크기를 함께 줄인 대조본에서만 앞으로 지나갔어. 시간과 화면 위치가 같아도 두 경우를 구분해.

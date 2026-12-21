@@ -139,6 +139,43 @@ def fetch(folder, *, local_only=False):
     return dict(media=acquired, pending=[k for k, row in rows.items() if row.get("decision") == "pending"])
 
 
+def editions(folder):
+    """Match roles to the original request offline, without printing private links."""
+    scope, active, stamps = request.roster(folder)
+    rows = read(folder, REVIEW)
+    require(rows.keys() == active.keys(), "Check review against original roster")
+    automatic = scope["mode"] == "unattended"
+    result = {}
+
+    def label(ref):
+        item = dict(source=stage_media.key(ref))
+        address = stage_media.url(ref)
+        if address:
+            clip = address.removeprefix("https://www.youtube.com/watch?v=")
+            if clip != address and len(clip) == 11 and stage_media.url(clip) == address:
+                item["youtube"] = clip
+        return item
+
+    for key, original in active.items():
+        row = rows[key]
+        validate_source(row, stamps[key], automatic)
+        audio = label(original["audio"])
+        require(row.get("recording") == audio["source"], f"{key}: recording changed")
+        video = []
+        source = request.available(scope, original)
+        if source:
+            if automatic:
+                stage_media.check_files(folder, source, row.get("media"))
+            for i, ref in enumerate(stage_media.references(source)):
+                entry = label(ref)
+                if automatic:
+                    receipt = row["media"][i]
+                    entry.update(sha256=receipt["sha256"], duration=receipt["duration"])
+                video.append(entry)
+        result[key] = dict(recording=audio, videos=video)
+    return result
+
+
 def observe(source, row, automatic):
     refs = stage_media.references(source)
     entries = row.get("observations")
@@ -159,6 +196,34 @@ def observe(source, row, automatic):
         require(filled(entry.get("scene")) and entry.get("edit") in ("same", "different", "excerpt"),
                 f"{which}: describe the scene, music and edit")
     return entries[0], row["media"][0]["duration"] if automatic else entries[0]["duration"]
+
+
+def playback_rate(settings):
+    value = settings.get("playbackSpeed")
+    if value is None:
+        return 1
+    require(request.positive(value), "Cinema playbackSpeed must be a positive number")
+    return value
+
+
+def screen_settings(settings, row):
+    """A per-song false must not disappear into the player's default."""
+    for name in ("colorBlending", "transparency"):
+        actual = settings.get(name)
+        expected = row.get(name)
+        require(actual is None or type(actual) is bool, f"Use true, false or null for Cinema {name}")
+        if expected is not None:
+            require(type(expected) is bool and actual is expected,
+                    f"Cinema {name} differs from the review")
+
+
+def check_video_end(settings, row):
+    end = settings.get("endVideoAt")
+    if end is not None:
+        cue = max(row["observations"][0]["at"], row["sync"][-1][1])
+        require(request.positive(end) and end >= cue, "endVideoAt cuts off a reviewed video cue")
+    if row.get("endVideoAt") is not None:
+        require(end == row["endVideoAt"], "Cinema endVideoAt differs from the review")
 
 
 def check_row(folder, source, row, stamp, scope):
@@ -197,15 +262,21 @@ def check_row(folder, source, row, stamp, scope):
     offset, sync = row.get("offsetMs"), row.get("sync")
     require(type(offset) is int and isinstance(sync, list) and len(sync) >= 3,
             "Provide offsetMs and start, middle and end sync pairs")
-    require(abs((primary["at"] - primary["mapAt"]) * 1000 - offset) <= 100,
-            "Primary observation disagrees with playback offsetMs")
+    speed = playback_rate(row)
+
+    def aligned(song_at, video_at):
+        return abs((video_at - song_at * speed) * 1000 - offset) <= 100 + 1e-6
+
+    require(aligned(primary["mapAt"], primary["at"]), "Primary observation disagrees with Cinema timing")
     prev = (-1, -1)
     for pair in sync:
         require(isinstance(pair, list) and len(pair) == 2 and all(seconds(t) for t in pair)
                 and pair[0] > prev[0] and pair[1] > prev[1] and pair[1] <= duration,
                 "Expected increasing [map, video] seconds within the video")
-        require(abs((pair[1] - pair[0]) * 1000 - offset) <= 100, "Sync pair differs from offsetMs by over 100 ms")
+        require(aligned(*pair), "Sync pair differs from Cinema timing by over 100 ms")
         prev = pair
+    check_video_end(row, row)
+    screen_settings(row, row)
     return choice
 
 
@@ -228,11 +299,16 @@ def check_cinema(archive, files, info, source, row):
     if CONFIG not in files:
         return
     cfg = parse(archive.read(files[CONFIG]), CONFIG)
-    remote = [cfg[k] for k in ("videoID", "videoUrl") if cfg.get(k)]
+    remote = [k for k in ("videoID", "videoUrl") if cfg.get(k) is not None]
     if remote:
-        require(len(remote) == 1 and filled(remote[0]) and not cfg.get("videoFile")
-                and stage_media.key(remote[0]) == stage_media.key(source["video"]),
-                "Check the selected video ID or URL")
+        field = remote[0]
+        value = cfg[field]
+        require(len(remote) == 1 and filled(value) and not cfg.get("videoFile"),
+                "Set exactly one of videoID and videoUrl")
+        address = stage_media.url(value)
+        valid = address == "https://www.youtube.com/watch?v=" + value if field == "videoID" else "://" in value
+        require(address and valid and stage_media.key(value) == stage_media.key(source["video"]),
+                "Check the selected videoID (YouTube ID) or videoUrl (full URL)")
     else:
         name = cfg.get("videoFile")
         require(not stage_media.url(source["video"]) and filename(name)
@@ -244,6 +320,10 @@ def check_cinema(archive, files, info, source, row):
                         "Packaged video differs from the reviewed file")
     offset = cfg.get("offset", 0)
     require(type(offset) is int and offset == row["offsetMs"], "Cinema offset differs from offsetMs")
+    require(math.isclose(playback_rate(cfg), playback_rate(row), rel_tol=1e-7),
+            "Cinema playbackSpeed differs from the review")
+    check_video_end(cfg, row)
+    screen_settings(cfg, row)
 
 
 def check_package(folder, source, row, scope, song, *, materials=None, draft=False):
@@ -282,8 +362,22 @@ def inspect_song(folder, song, packages=None):
     return check_package(packages or folder, active[song], row, scope, song, materials=folder, draft=True)
 
 
+def comparison_source(src, path):
+    """Two review folders can both name an unrelated local recording song.ogg."""
+    name = src["audio"]
+    if stage_media.url(name):
+        return name
+    with ZipFile(path) as z:
+        files = chart_checks.map_files(z)
+        info = parse(z.read(files["info.dat"]), "Info.dat")
+        audio = info.get("_songFilename") or (info.get("audio") or {}).get("songFilename")
+        require(filled(audio), "Missing song audio")
+        with z.open(files[audio.casefold()]) as stream:
+            return stage_media.key(name)+"-"+hashlib.file_digest(stream, "sha256").hexdigest()
+
+
 def compare_folders(folders):
-    group = []
+    group, motion = [], []
     for directory in folders:
         scope, active, _ = request.roster(directory)
         require(scope.get("task") != "chart", "Use --compare on stage work")
@@ -291,9 +385,13 @@ def compare_folders(folders):
         rows = read(directory, REVIEW)
         for k, src in active.items():
             place = quality_review.directory(directory, src["zip"])
-            group.append((str(directory) + "/" + k, src["audio"], rows[k], read(place, "review.json")))
+            label = str(directory) + "/" + k
+            source = comparison_source(src, directory / src["zip"])
+            group.append((label, source, rows[k], read(place, "review.json")))
+            motion.append((label, stage_media.key(source), directory / src["zip"]))
     quality_review.compare(group)
-    return dict(folders=len(folders), songs=len(group))
+    return dict(folders=len(folders), songs=len(group), motion=scene_review.shared_motion(motion),
+                passages=pattern_review.shared_passages(motion))
 
 
 def check(folder, *, final=False, package=None, packages=None):
@@ -340,6 +438,11 @@ def check(folder, *, final=False, package=None, packages=None):
                   byDecision=decisions, counts={k: len(ids) for k, ids in decisions.items()})
     if final:
         result.update(variantCount=sum(map(len, variants.values())), variants=variants)
+        if len(active) > 1:
+            paths = [(k, stage_media.key(s["audio"]), destination / s["zip"]) for k, s in active.items()]
+            if not charts:
+                result["motion"] = scene_review.shared_motion(paths)
+            result["passages"] = pattern_review.shared_passages(paths)
     return result
 
 
@@ -364,6 +467,7 @@ def main():
     modes.add_argument("--capture", type=Path, help="Record a numbered TSV or Markdown source list once")
     modes.add_argument("--init", action="store_true", help="Check the request and create a pending review")
     modes.add_argument("--refresh", action="store_true", help="Back up an old review and reconcile changed inputs")
+    modes.add_argument("--editions", action="store_true", help="List recording and video identities offline")
     modes.add_argument("--inspect", metavar="SONG", help="Check a merged song and print a private review draft")
     modes.add_argument("--compare", type=Path, nargs="+", help="Also compare completed stage folders")
     modes.add_argument("--final", action="store_true", help="Compare every ZIP, chart and decision")
@@ -396,6 +500,8 @@ def main():
             result = initialize(args.folder, args.unattended, args.refresh)
         elif args.fetch:
             result = fetch(args.folder)
+        elif args.editions:
+            result = editions(args.folder)
         elif args.inspect:
             result = inspect_song(args.folder, args.inspect, args.packages)
         elif args.compare:

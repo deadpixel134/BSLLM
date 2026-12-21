@@ -62,6 +62,60 @@ class Proof(Fixture):
         save(self.path, doc)
         self.cli("--final", ok=False)
 
+    def test_incomplete_visual_proof_must_be_fixed_before_review(self):
+        judge(self)
+        files = {
+            "cut.jpg": b"\xff\xd8\xff",
+            "cut.png": b"\x89PNG\r\n\x1a\nIHDR",
+            "cut.webp": b"RIFF\x14\x00\x00\x00WEBP",
+            "bad.svg": b"<svg><rect width='10'/>",
+            "only-defs.svg": b"<svg><defs><rect width='10' height='2'/></defs></svg>",
+            "poster.svg": b"<html><svg><path/></svg></html>",
+            "end.mov": b"end"
+        }
+        for name, content in files.items():
+            with self.subTest(name=name):
+                p = self.place / name
+                p.write_bytes(content)
+                self.assertIn(name, self.cli("--inspect", "1", ok=False))
+                self.assertIn(name, self.cli("--final", ok=False))
+                p.unlink()
+        self.cli("--final")
+
+    def test_svg_namespaces_past_four_kilobytes(self):
+        judge(self)
+        sample = self.place / "timeline.SVG"
+        sample.write_text('<s:svg xmlns:s="http://www.w3.org/2000/svg"><desc>' +
+                          "x"*5000 + '</desc><s:g><s:ellipse rx="5" ry="4"/></s:g></s:svg>', encoding="utf-8")
+        self.assertIn(sample.name, self.cli("--inspect", "1")["review"]["previews"])
+        self.assertIn("changed previews", self.cli("--final", ok=False))
+
+    def test_silent_video_needs_a_frame_beyond_the_container(self):
+        from unittest.mock import patch
+        media = self.sr.stage_media
+        check = self.sr.quality_review.visual
+        for name, sig in (("video.mp4", b"\x00\x00\x00\x10ftyp"), ("two.webm", b"\x1aE\xdf\xa3")):
+            p = self.work / name
+            p.write_bytes(sig)
+            with patch.object(media, "binary", return_value="ffmpeg"), \
+                    patch.object(media, "run", return_value="# stream metadata\n") as run:
+                self.assertFalse(check(p))
+                command = run.call_args.args[0]
+                self.assertIn("0:V:0", command)
+                self.assertIn("file,pipe", command)
+                run.return_value += "0, 0, 0, 1, 960, 0xb08a1023\n"
+                self.assertTrue(check(p))
+                run.side_effect = ValueError("no video")
+                self.assertFalse(check(p))
+
+    def test_unavailable_preview_reader_explains_recovery(self):
+        from unittest.mock import patch
+        path = self.work / "local.mov"
+        path.write_bytes(b"\0\0\0\x10ftyp")
+        with patch.object(self.sr.stage_media, "binary", return_value=None):
+            with self.assertRaisesRegex(ValueError, "FFmpeg.*local.mov.*SVG"):
+                self.sr.quality_review.visual(path)
+
     def test_mutations_stale_only_affected_steps(self):
         judge(self)
         p = self.progress(self.root, "1")

@@ -27,7 +27,10 @@ def media(path, args):
 
 
 def fingerprint(path):
-    raw = media(path, ["-vn","-ac","1","-ar","11025","-af","aresample=11025,asetpts=N/SR/TB","-f","f32le"])
+    # Keep the original lead-in and timestamp gaps relative to media start. Rebuilding
+    # PTS from sample count alone puts the first decoded sound at video time zero.
+    raw = media(path, ["-vn", "-ac", "1", "-ar", "11025", "-af",
+                       "aresample=11025:async=1:first_pts=0", "-f", "f32le"])
     wave = np.frombuffer(raw, np.float32)
     if len(wave) < 11025*5 or not np.isfinite(wave).all():
         raise ValueError("Use a local file with at least five seconds of finite decoded audio")

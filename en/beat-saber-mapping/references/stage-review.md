@@ -88,7 +88,11 @@ Stop at observations for chart-only work. If downloads are prohibited, describe 
 | `defer` | A concrete `blocker` and `fallback`. Unattended runs still require acquisition and viewing before deferring technical checks. Resolve required playback before delivery. |
 | `pending` | Unanswered decisions stop plan and delivery checks. |
 
-For `use` record at least the start, middle and end in `sync` as pairs of map and video seconds for the primary video. For `[[2,0],[32,30],[62,60]]` use `offsetMs` of `-2000`. The checker flags any sync pair or the primary observation more than 100 ms from the offset. Inspect [intermediate transitions](stage-tools.md#align-the-source-and-check-the-exported-stage). Do not force a constant offset across different edits. For an aligned `excerpt` use `coverage` to document its boundaries and the remaining music.
+For `use` record at least the start, middle and end in `sync` as pairs of map and video seconds for the primary video. For `[[2,0],[32,30],[62,60]]` use `offsetMs` of `-2000`. The checker flags any sync pair or the primary observation more than 100 ms from the configured timing. Inspect [intermediate transitions](stage-tools.md#align-the-source-and-check-the-exported-stage). Do not force a constant offset across different edits. For an aligned `excerpt` use `coverage` to document its boundaries and the remaining music.
+
+Toggle the movie over bright and dark scenes at the same song times. Check faces, text and props. If [color blending](https://github.com/Kevga/BeatSaberCinema/blob/163de5dc8b6167e7a5ab0c2276b3a7c1483f2a6c/BeatSaberCinema/Screen/ScreenController.cs#L262-L285) washes out dark details, compare light placement and contrast. `transparency` controls the backing behind the screen. `colorBlending` controls the mix. For per-song overrides, record the same `true` or `false` values in the review row and config. Omit the keys or leave them null to inherit user preferences. Leave global settings intact.
+
+If the rate differs from 1, set `playbackSpeed` in both the review and the config. [Video seconds](https://github.com/Kevga/BeatSaberCinema/blob/163de5dc8b6167e7a5ab0c2276b3a7c1483f2a6c/BeatSaberCinema/Screen/PlaybackController.cs#L163-L180) equal `map seconds × playbackSpeed + offsetMs / 1000`. Give `endVideoAt` in video seconds and check that the fade leaves the last cue visible.
 
 ### Link the phrase to the finished scene
 
@@ -115,5 +119,7 @@ Add the following to each stage row. For a vocal passage compare a short, confir
 ### Verify delivery
 
 1. Before building, run `python -B scripts/stage_review.py DIR`. Resolve missing, duplicate, stale or unanswered entries.
-2. [Review the build and alternative](quality.md), then run `python -B scripts/stage_review.py DIR --final` even for ZIP-only delivery. For chart-only work add `--packages ZIP_DIR`. Keep all request, review and backup files outside the archives. Only `use` adds a root [cinema-video.json](https://github.com/Kevga/BeatSaberCinema#basic-settings) with the chosen `videoID` or `videoUrl` and `offset` in ms. For authorized local-only video match `videoFile` to the included file. Keep footage out of public uploads.
+2. [Check key passages in the finished build](quality.md), then run `python -B scripts/stage_review.py DIR --final` even for ZIP-only delivery. For chart-only work add `--packages ZIP_DIR`. Keep all request, review and backup files outside the archives. Only `use` adds a root [cinema-video.json](https://github.com/Kevga/BeatSaberCinema#basic-settings) with either `videoID` (YouTube ID) or `videoUrl` (full address) and `offset` in ms.
 3. [Install](install.md) only when in scope. Reconcile original, excluded, completed and pending IDs and variant counts. Report reasons, unresolved checks and alternatives. File checks cannot certify viewing, artistic decisions or in-game playback.
+
+For an authorized local `videoFile`, matching the packaged file is only the first step. [Cinema 1.7.12](https://github.com/Kevga/BeatSaberCinema/blob/163de5dc8b6167e7a5ab0c2276b3a7c1483f2a6c/BeatSaberCinema/Video/VideoConfig.cs#L173-L196) also checks for an ID or URL to mark a video downloaded. Verify the download state and playback on the target version. Keep footage out of public uploads.

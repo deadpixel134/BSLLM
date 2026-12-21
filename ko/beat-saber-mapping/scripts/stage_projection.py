@@ -22,6 +22,9 @@ from stage_motion import map_jump
 from stage_variants import bindings, package
 
 
+COLORS = ("#ff5670", "#47bcff", "#c9bfa4")
+
+
 def camera(size, vfov, eye, crop=None):
     w, h = size
     x, bottom, cw, ch = crop if crop is not None else (0, 0, w, h)
@@ -57,7 +60,7 @@ def sample(clip, sec):
     return Image.open(io.BytesIO(r.stdout)).convert("RGB"), pts
 
 
-def overlay(base, view, song, info, entry, chart):
+def overlay(base, view, song, info, entry, chart, *, symbols=False):
     require(song >= 0 and str(chart.get("version", "")).startswith("3."), "Check song time and v3 chart")
     jump = map_jump(info, entry, chart)
     clock = Clock(info["_beatsPerMinute"], chart.get("bpmEvents", []))
@@ -75,9 +78,14 @@ def overlay(base, view, song, info, entry, chart):
         scale = view["focal"]/z
         px, py = base.width/2+x*scale, base.height/2-(y-view["eye"])*scale
         half = .235*scale
-        col = ("#ff5670", "#47bcff", "#c9bfa4")[note.get("c", 2)]
-        pen.rectangle((px-half, py-half, px+half, py+half), fill=col+"b0", outline="#ffffffcc")
-        points.append(dict(note=str(label), xy=[float(px), float(py)], depth=float(z)))
+        col = COLORS[note.get("c", 2)]
+        point = dict(note=str(label), xy=[float(px), float(py)], depth=float(z))
+        if symbols and name == "colorNotes":
+            from stage_contrast import marker
+            point["cutDegrees"] = marker(pen, px, py, half, col, note)
+        else:
+            pen.rectangle((px-half, py-half, px+half, py+half), fill=col+"b0", outline="#ffffffcc")
+        points.append(point)
     return out, dict(jump=jump, noteSeconds=tick/1000, points=points)
 
 
@@ -86,7 +94,7 @@ def digest(p):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def project(path, clip, output, seconds, view, offset, selected=None):
+def project(path, clip, output, seconds, view, offset, selected=None, *, contrast=False):
     require(not output.exists() and not output.is_symlink() and output.parent.is_dir(),
             "Choose a new output folder under an existing directory")
     require(seconds and all(math.isfinite(t) and t >= 0 for t in seconds) and math.isfinite(offset),
@@ -109,12 +117,32 @@ def project(path, clip, output, seconds, view, offset, selected=None):
         with TemporaryDirectory(dir=output.parent) as d:
             folder = Path(d)/"review"
             folder.mkdir()
-            for i, requested in enumerate(seconds):
-                frame, pts = sample(clip, requested+offset)
+            requests = [(t, names, None) for t in seconds]
+            if contrast:
+                import stage_contrast
+                import stage_span
+                palette = [list(bytes.fromhex(rgb[1:])) for rgb in COLORS[:2]]
+                frames = stage_span.render(clip, offset, rate=8, parent=d)
+                review = stage_contrast.assess(frames, view, info, rows, variants, palette)
+                evidence["contrast"] = review
+                for name, report in review["charts"].items():
+                    by_time = {}
+                    for probe in report["inspect"]:
+                        by_time.setdefault(probe["second"], []).append(probe)
+                    requests.extend((t, [name], checks) for t, checks in by_time.items())
+            for i, (requested, targets, checks) in enumerate(requests):
+                # Avoid seeking just past a frame when showinfo rounded its PTS up.
+                seek = requested+offset
+                frame, pts = sample(clip, max(0., seek-.0008) if checks else seek)
                 base = restore(frame, view)
-                for j, name in enumerate(names):
-                    image, r = overlay(base, view, pts-offset, info, rows[name][1], variants[name])
+                if checks:
+                    require(abs(pts-seek) < .008, "Check the timestamp of this suggested frame")
+                for j, name in enumerate(targets):
+                    image, r = overlay(base, view, pts-offset, info, rows[name][1], variants[name],
+                                       symbols=contrast)
                     file = folder/f"{i:03}-{j:02}.png"
+                    for check in checks or ():
+                        check["file"] = file.name
                     image.save(file)
                     records.append(dict(r, file=file.name, sha256=digest(file), chart=name,
                                         requested=requested, clipSeconds=pts))
@@ -135,9 +163,11 @@ def main():
     p.add_argument("--offset", type=float, required=True, help="Verified clip seconds minus song seconds")
     p.add_argument("--seconds", type=float, nargs="+", required=True, help="Map audio seconds")
     p.add_argument("--chart", action="append", help="Exact chart filename, repeat for a shared stage")
+    p.add_argument("--contrast", action="store_true", help="Also check bright, busy and similar-colour note edges")
     a = p.parse_args()
     try:
-        report = project(a.map, a.clip, a.output, a.seconds, camera(a.size, a.vfov, a.eye, a.crop), a.offset, a.chart)
+        report = project(a.map, a.clip, a.output, a.seconds, camera(a.size, a.vfov, a.eye, a.crop), a.offset, a.chart,
+                         contrast=a.contrast)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         p.error(str(exc))
     print(len(report["frames"]), "sampled frames in", a.output)

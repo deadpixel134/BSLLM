@@ -100,6 +100,62 @@ def _box(rect):
     return np.array([l,b,r,t])
 
 
+def _caption_pairs(lookup, rows, hz):
+    """Compare simultaneous angular extents per eye, including entrance/release."""
+    timeline = sorted(lookup.values(), key=lambda c: c["times"][0])
+    samples = {}
+    flags = {row["id"]: set(row["review"]) for row in rows}
+    events = []
+    for c in timeline:
+        by_eye = {side: {} for side in ("L", "R", "C")}
+        for f in c.get("frames", []):
+            by_eye[f["eye"]].setdefault(clean(f["t"]), []).append(vec(f["bounds"], 4))
+        samples[c["id"]] = by_eye
+
+    def phase(cue, t):
+        return "entry" if t < cue["times"][1] else "exit" if t > cue["times"][2] else "reading"
+
+    for i, a in enumerate(timeline):
+        for j in range(i+1, len(timeline)):
+            b = timeline[j]
+            start = b["times"][0]
+            end = min(a["times"][3], b["times"][3])
+            if start >= a["times"][3]:
+                break
+            ids = [a["id"], b["id"]]
+            hits, missing = [], []
+            for side in ("L", "R", "C"):
+                left, right = (samples[k][side] for k in ids)
+                times = sorted(t for t in left.keys() & right.keys() if start <= t < end)
+                if side != "C" and (not times or max(np.diff([start, *times, end])) > 1.51/hz):
+                    missing.append(side)
+                for t in times:
+                    for x in left[t]:
+                        for y in right[t]:
+                            w = min(x[2], y[2])-max(x[0], y[0])
+                            h = min(x[3], y[3])-max(x[1], y[1])
+                            if w > 0 and h > 0:
+                                area = min((u[2]-u[0])*(u[3]-u[1]) for u in (x, y))
+                                hits.append((w*h/area, t, side))
+            if not (hits or missing):
+                continue
+            item = dict(ids=ids, span=[start, end], unsampledEyes=missing)
+            if hits:
+                ratio, t, eye = max(hits, key=lambda h: (h[0], -h[1]))
+                item.update(first=min(x[1] for x in hits), last=max(x[1] for x in hits),
+                            peak=t, eye=eye, phases=[phase(a, t), phase(b, t)],
+                            fractionOfSmallerBox=round(ratio, 5))
+            for k in ids:
+                if missing:
+                    flags[k].add("caption_unsampled")
+                if hits:
+                    flags[k].add("caption_overlap")
+            events.append(item)
+    for row in rows:
+        row["review"] = sorted(flags[row["id"]])
+    return events
+
+
 def audit(cues, *, window=(-16,-8,16,18), view=None, max_shift=20., short_gap=1.5, speed=1., hz=60):
     """Use 'side' for peripheral captions. Only central reading needs a gaze switch.
 
@@ -197,10 +253,11 @@ def audit(cues, *, window=(-16,-8,16,18), view=None, max_shift=20., short_gap=1.
             prior = c["id"],off,center,central
         row["review"] = sorted(issues)
         rows.append(row)
-    return dict(windowDeg=window.tolist(), viewDeg=None if view is None else view.tolist(),
+    pairs = _caption_pairs(lookup, rows, hz)
+    return dict(captionPairs=pairs, windowDeg=window.tolist(), viewDeg=None if view is None else view.tolist(),
                 speed=speed, hz=hz, cues=rows,
                 needsReview=any(row["review"] for row in rows),
-                scope="Projected samples only. Side-to-side separation does not imply a gaze switch. "
+                scope="Projected samples only. Caption box overlap needs an ink and order check. Side-to-side separation does not imply a gaze switch. "
                       "No measured crop when viewDeg is null. Verify contrast, glow and headset reading.")
 
 

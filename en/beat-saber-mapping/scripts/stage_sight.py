@@ -269,6 +269,46 @@ def edge_passes(steps, t, obj, notes, labels, fps, eye, *, near=None, note_far=N
             yield current
 
 
+def front_overlap(center, half, eye, target, far):
+    """Can the part of a box no farther than a target cover its angular bounds?
+
+    Each box has a matching target (N,4) or shares a set of panels (1,M,4).
+    Keep the whole target. Intersect the possible occluder with the forward
+    half-space ending at the farthest face of the target before projecting.
+    Only for ordinary depth testing. Overlay materials bypass this test.
+    """
+    c = np.array(center, dtype=float, copy=True)
+    require(c.ndim == 2 and c.shape[1] == 3, "Use a row per box")
+    r = np.broadcast_to(half, c.shape).astype(float, copy=True)
+    z = np.broadcast_to(np.asarray(far, float), (len(c),))
+    b = np.asarray(target, float)
+    panels = b.ndim == 3 and b.shape[0] == 1 and b.shape[2] == 4
+    require((panels or b.shape == (len(c), 4)) and np.isfinite(b).all()
+            and (b[..., :2] <= b[..., 2:]).all(), "Use ordered angle bounds")
+    require(np.isfinite(z).all() and (z > 0).all() and np.isfinite(c).all()
+            and np.isfinite(r).all() and (r >= 0).all(), "Check box dimensions and depth")
+    near = c[:, 2]-r[:, 2]
+    end = np.maximum(near, np.minimum(c[:, 2]+r[:, 2], z))
+    c[:, 2] = (near+end)*.5
+    r[:, 2] = (end-near)*.5
+    rect = box_angles(c, r, eye)
+    hits = overlaps(rect[:, None], b, 0).any(axis=1) if panels else overlaps(rect, b, 0)
+    return (near <= z) & hits
+
+
+def split_contact(masks, key, rear, centers, radii, eye, target, far):
+    """Reclassify broad rectangle hits that occur only beyond the target."""
+    if key not in masks or not masks[key].any():
+        return
+    use = np.flatnonzero(masks[key])
+    front = front_overlap(centers[use], radii[use], eye,
+                          target if target.ndim == 3 else target[use],
+                          np.broadcast_to(far, masks[key].shape)[use])
+    back = use[~front]
+    masks[key][back] = False
+    masks[rear][back] = True
+
+
 def note_masks(overlap, z_near, note_far, *, overlay=False):
     """Compare the closest visible decoration face with the far note face at the same time."""
     hit, near, far = np.broadcast_arrays(np.asarray(overlap, bool), np.asarray(z_near, float),
@@ -296,9 +336,20 @@ def hud_masks(overlap, z_near, z_far, hud_depth, *, overlay=False, half_thicknes
     return {"hudFront":mask & front, "hudPlane":mask & ~(front | behind), "hudBehind":mask & behind}
 
 
+def clip_masks(lo, hi, planes):
+    """Screen axis-aligned box extents along the camera forward axis, in metres."""
+    front, back = vec(planes, 2)
+    require(0 < front < back, "Use positive camera clip planes in increasing order")
+    lo, hi = np.asarray(lo, dtype=float), np.asarray(hi, dtype=float)
+    require(lo.shape == hi.shape and np.isfinite(lo).all() and np.isfinite(hi).all()
+            and np.all(lo <= hi), "Use matching finite bounds in near-to-far order")
+    return {"nearOutside": hi < front, "nearCrossing": (lo < front) & (hi >= front),
+            "farOutside": lo > back, "farCrossing": (hi > back) & (lo <= back)}
+
+
 def measure(before, after, original, info, name, span, *, proof=None, bundle=None, fps=60,
             near=2.7, far=None, pad=None, cfg=None, prefix="", hud_depth=None, overlays=(), motion=False,
-            player_offset=0., jump_distance=None, height_offset=0.):
+            player_offset=0., jump_distance=None, height_offset=0., camera_clip=None):
     audit_result = audit(before, after, original, info, name, proof, bundle)
     mode, diff = binding(info, name)
     profile = map_jump(info, diff, before, player_offset=player_offset,
@@ -343,6 +394,11 @@ def measure(before, after, original, info, name, span, *, proof=None, bundle=Non
     seen = set()
     missing = []
     tracks, sampled = 0, 0
+    depth_min, depth_max = math.inf, -math.inf
+    clipped = []
+    if camera_clip is not None:
+        camera_clip = vec(camera_clip, 2)
+        clip_masks([], [], camera_clip)
     for row in animations(additions(before, after)["customData"]):
         tag = row[0]
         if not tag.startswith(prefix):
@@ -379,6 +435,17 @@ def measure(before, after, original, info, name, span, *, proof=None, bundle=Non
         overlay = {x for x in overlays if tag.startswith(x)}
         matched_overlays.update(overlay)
         lo, hi = centers[:,2]-radii[:,2], centers[:,2]+radii[:,2]
+        depth_min = min(depth_min, float(lo.min()))
+        depth_max = max(depth_max, float(hi.max()))
+        if camera_clip is not None:
+            events = {}
+            for kind, mask in clip_masks(lo, hi, camera_clip).items():
+                frames = t[mask]
+                if frames.size:
+                    events[kind] = dict(frames=int(frames.size), first=round(float(frames[0])/fps, 5),
+                                        last=round(float(frames[-1])/fps, 5))
+            if events:
+                clipped.append(dict(track=tag, events=events))
         for idx, (hud, notes) in enumerate(views):
             obj = box_angles(centers, radii, eyes[idx])
             if motion:
@@ -389,14 +456,21 @@ def measure(before, after, original, info, name, span, *, proof=None, bundle=Non
                 contact = overlaps(obj[i], notes[j], 0)
                 record("note", t[i[contact]], idx)
                 record("noteMargin", t[i[overlaps(obj[i], notes[j], pad)]], idx)
-                for key, hits in note_masks(contact, lo[i], note_far[j], overlay=bool(overlay)).items():
+                masks = note_masks(contact, lo[i], note_far[j], overlay=bool(overlay))
+                if not overlay and masks["noteOcclusion"].any():
+                    split_contact(masks, "noteOcclusion", "noteBehind", centers[i], radii[i],
+                                  eyes[idx], notes[j], note_far[j])
+                for key, hits in masks.items():
                     record(key, t[i[hits]], idx)
                     if key == "noteOcclusion":
                         record("preJumpOcclusion", t[i[hits & (pts[j,2] > profile["jumpStartM"])]], idx)
             mask = overlaps(obj[:,None,:], hud, 0).any(axis=1)
             if not mask.any():
                 continue
-            for key, hits in hud_masks(mask,lo,hi,depth,overlay=bool(overlay)).items():
+            masks = hud_masks(mask, lo, hi, depth, overlay=bool(overlay))
+            split_contact(masks, "hudPlane", "hudBehind", centers, radii, eyes[idx],
+                          hud[None], depth+.0065)
+            for key, hits in masks.items():
                 record(key, t[hits], idx)
         if problems_for_track:
             counts = {}
@@ -422,13 +496,19 @@ def measure(before, after, original, info, name, span, *, proof=None, bundle=Non
                 needsReview=bool(problems or missing), noteCheck="sampled" if n else "no approach samples",
                 scope="Per-frame union across five viewpoints. Only notes have a margin, including direct overlap. "
                       "note, noteMargin, noteBehind and hudBehind are informational. Check actual depth tests and draw order. "
-                      "hudPlane includes anything straddling the 13 mm panel proxy. Ranges can be discontinuous. "
+                      "For normal depth tests, clip scenery at each note or panel back face before flagging obstruction. Ranges can be discontinuous. "
                       "Motion starts before the jump. Modeled depth is not measured visibility. "
                       "noteOcclusion and its preJumpOcclusion subset compare depth, not opacity. "
                       "Uses boxes for incoming notes, bombs and slider endpoints. Frames skip geometry below "
                       "0.008 m width and height and walls at dissolve <=0.03. "
                       "Excludes moving camera, player cuts, arc bodies, avoidance walls, flip lift, existing effects, "
                       "Vivify contents, lights, bloom and text contrast. Verify both eyes in the intended runtime.")
+    result["cameraDepth"] = dict(boundsM=[depth_min, depth_max] if sampled else None,
+                                 clipM=camera_clip, findings=clipped,
+                                 checked=bool(camera_clip is not None and sampled))
+    result["needsReview"] |= bool(clipped)
+    result["scope"] += (" Camera planes apply to sampled stage bounds along the forward axis."
+                        " Review shader overrides, omitted objects and runtime camera changes separately.")
     if motion:
         result["edgePasses"] = sorted(sweeps, key=lambda r: (r["start"], r["track"], r["cue"]))
         result["needsReview"] |= any(event["depth"] != "behind" for event in sweeps)
@@ -460,6 +540,8 @@ def main():
                    help="Tracks drawing over foreground HUD or notes regardless of depth. Repeat if needed.")
     p.add_argument("--near", type=float, default=2.7)
     p.add_argument("--far", type=float, help="Limit the depth scan. By default include the 0.5 s floor approach.")
+    p.add_argument("--camera-clip", nargs=2, type=float, metavar=("NEAR_M", "FAR_M"),
+                   help="Also screen stage bounds against known camera planes, independently of the note approach.")
     override = p.add_mutually_exclusive_group()
     override.add_argument("--player-offset", type=float, default=0., help="Additional player beat offset")
     override.add_argument("--jump-distance", type=float, help="Full recorded JD in m (not its half or a spawn depth)")
@@ -467,12 +549,13 @@ def main():
     p.add_argument("--preset", type=Path, default=PRESET)
     p.add_argument("--prefix", default="", help="Only check track names with this exact prefix")
     p.add_argument("--motion", action="store_true", help="Also trace lateral edges across incoming cues between samples")
-    p.add_argument("--strict", action="store_true", help="Exit 1 for possible obstruction or missing samples. Rear overlaps are informational.")
+    p.add_argument("--strict", action="store_true", help="Exit 1 for possible obstruction, camera clipping or missing samples. Rear overlaps are informational.")
     a = p.parse_args()
     try:
         out = check(a.before, a.after, a.span, a.proof, fps=a.fps, pad=a.pad, near=a.near, far=a.far,
                     cfg=read(a.preset), prefix=a.prefix, hud_depth=a.hud_depth, overlays=a.over_hud, motion=a.motion,
-                    player_offset=a.player_offset, jump_distance=a.jump_distance, height_offset=a.height_offset)
+                    player_offset=a.player_offset, jump_distance=a.jump_distance, height_offset=a.height_offset,
+                    camera_clip=a.camera_clip)
         print(json.dumps(out, ensure_ascii=False, indent=2, allow_nan=False))
         return int(a.strict and out["needsReview"])
     except (ValueError, IndexError, KeyError, TypeError, AttributeError, OSError, OverflowError) as err:
