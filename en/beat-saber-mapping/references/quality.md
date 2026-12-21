@@ -7,7 +7,7 @@ The lead checks whether the scene carries the character and energy of this music
 - Use the [workers’ timestamps](handoffs.md) and the finished build. Watch short passages with sound at normal speed, including a transition or peak and the weakest or most repetitive passage. One passage can cover several checks. Keep the initial full listen and source video analysis.
 - Tie the visible response to an actual phrase, vocal or sound. For a hold or repeat, identify the musical change and why the composition still works. Fix a passage where a flip, resize or recolour misses a musical cue. A brief written alternative for the same beat and the reason for the choice suffice.
 - Check the [approach on each chart](stage-readability.md), actual jump settings, eye travel and reading time. If in-game rendering is unavailable, project timed samples from the finished data. When overlaying notes on a render, [check camera alignment and frame times](stage-readability.md#align-a-cropped-render-before-combining-layers). Album covers and concept art cannot show the result. Disclose missing shader, stereo and performance checks.
-- For each chart check a representative hit through the next preparation, including sound, [hand flow](flow.md) and guide arcs. Prefer a dense or flagged run. Preserve shared downbeats where appropriate and avoid padding.
+- For each chart check a representative hit through the next preparation, including sound, [hand flow](flow.md) and guide arcs. Prefer a dense or flagged run. Keep runs and shared downbeats that fit. Avoid moving notes or adding hits to improve statistics. Check simultaneous duplicate placements and hand collisions separately.
 
 Finish when required checks and evidence agree. Expand only on request or for a concrete issue the samples cannot resolve. Full playback is appropriate for song-wide concerns such as drift. Leave passed songs closed when the only reason to reopen them is another aesthetic possibility.
 
@@ -23,7 +23,7 @@ When two videos are available, use the [same-passage comparison](../scripts/stag
 
 ## Use one comparison for a batch
 
-Across songs, `passages` distinguishes common attack times within a map from times where every block also shares color, grid cell, arrow and angle. It samples runs of twelve matching attacks across recordings at 1/48 beat resolution. Listen to both passages. Check tempo, rest, arcs and movement before deciding whether a common figure fits.
+Across songs, `passages` distinguishes common attack times within a map from times where every block also shares color, grid cell, arrow and angle. It samples runs of twelve matching attacks across recordings at 1/48 beat resolution. Twelve attacks define the search window. A match alone warrants neither an edit nor withholding approval. Listen to both passages. Check tempo, rest, arcs and movement before deciding whether a common figure fits.
 
 When dividing songs among workers, share a short sketch of each setting, viewpoint and main action. If compositions appear similar, compare existing previews. If different artwork reads as the same space or movement, try a different composition against the music. Keep a common motif when it works better and record why.
 
@@ -34,6 +34,8 @@ If shader or video motion is missing from the data and existing samples are inco
 Replay both locations in `revisit`. Inspect what stays in place and what moves with the sound. The tool compares six samples at one per second. It tries both orientations and shows the original images. A reflected prompt may come from a symmetric set. Review brief loops, cropped frames, tempo changes and differences in the foreground separately. Empty results or high similarity need human interpretation.
 
 ## Leave a verifiable record
+
+Keep required validation, handoff and resume records with the minimum actual visual evidence. Reuse existing material. Only prepare separate presentation files or polish evidence for the user on request. Unattended production and delegation of creative choices do not imply a request for reports.
 
 1. Check each worker's files. For stage work, put representative frames, a contact sheet or video in `DIR/review/<ZIP basename without .zip>/`. Use PNG, JPEG, WebP, SVG, MP4, MOV or WebM. The [preview reader](../scripts/preview_media.py) parses SVG structure and shapes. It reads a raster frame with Pillow or FFmpeg and a video frame with FFmpeg. Silent previews work. Play through the song even if the first frame opens. Identify passage times and chart-specific differences. Keep footage and reviews outside the distributable ZIP.
 2. Run `python -B scripts/stage_review.py DIR --inspect 7` for song 7. Review actual events, possible recurrences, hand runs and timing overlaps. Add `--packages ZIP_DIR` for chart-only work. Save just the returned `review` object to `saveAs` after comparing any existing record. The command neither replaces nor approves reviews.
