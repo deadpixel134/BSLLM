@@ -1,6 +1,9 @@
 # Check approach and visibility
 
-Plan for clear swings, approach, HUD and lettering during production. On the merged build, sample the key passages once for each chart at its own jump settings. Keep central scenery and effects behind the notes if players can read the cues in time. Preserve gameplay, NJS, jump offsets and supported metadata during a visual edit.
+Plan clear swings, note approaches, HUD and lettering. Preserve gameplay and jump settings during visual edits. Once merged, run one geometric pass across each chart.
+
+- Use tempo changes, NJS and jump offsets to trace notes from pre-jump through the hit. Project translated, rotated and scaled bounds at matching times. Flag only overlap in front of notes or the HUD, including depth crossings. Keep central scenery behind notes.
+- For supported additions use [stage_sight](stage-tools.md) with `--near 0.65 --motion`. Use real bounds for custom meshes. Identify unmodelled video, bloom and shaders. Verify suspected obstructions locally before changing the stage.
 
 **Use the diagnostics below only as needed.** If the next arrow appears late or a dodge cue disappears, inspect timing and depth locally. If lettering blends into the background, check contrast and exposure. Reserve per-eye projection, frame analysis and layer toggles for suspected problems or specific requests. Adjust only confirmed obstructions.
 
