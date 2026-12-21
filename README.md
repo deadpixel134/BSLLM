@@ -31,9 +31,9 @@ Use one skill for mapping, stage design and focused edits. Start a new batch fro
 | New charts only · 신규 채보 전용 | Separate folder · 별도 자료 폴더 | `--chart-review DIR` |
 | Import or limited edit without review records · 검토 파일 없는 기존 맵 가져오기 또는 부분 수정 | Existing map · 기존 맵 | `--existing-map` |
 
-For a numbered UTF-8 table, [capture the original request](en/beat-saber-mapping/references/stage-review.md) once. Assign the audio and all video edits separately in `stage-sources.json`. Unattended work fetches assigned footage with sound before listening, reusing verified copies. Compare Cinema, a reinterpretation and an independent stage at the same cue. Cinema can share a scene with other mods. Run `--final` even for ZIP-only delivery and skip installation in that case.
+For a numbered UTF-8 table, [capture the original request](en/beat-saber-mapping/references/stage-review.md) once. Assign the audio and all video edits separately in `stage-sources.json`. Unattended work fetches assigned footage with sound before listening, reusing verified copies. Compare Cinema, a reinterpretation and an independent stage at the same cue. Cinema can share a scene with other mods. [Keep the current setup](en/beat-saber-mapping/references/stage.md#compare-cinema-and-original-staging) when the music and scene already come through clearly. Run `--final` even for ZIP-only delivery and skip installation in that case.
 
-번호가 있는 UTF-8 표는 [곡별 검토 안내](ko/beat-saber-mapping/references/stage-review.md)에 따라 한 번 읽어 원 요청으로 보존합니다. `stage-sources.json`에는 실제 맵 음원과 영상 판본을 따로 적습니다. 무인 작업은 청취 전에 지정한 영상을 소리와 함께 확보하며, 검증한 저장본은 재사용합니다. 실제 같은 소절에서 Cinema 직접 재생, 장면 재해석, 영상 없는 연출을 비교하세요. Cinema와 다른 모드를 조합할 수 있습니다. ZIP만 요청받아도 `--final`을 실행하고 설치는 생략합니다.
+번호가 있는 UTF-8 표는 [곡별 검토 안내](ko/beat-saber-mapping/references/stage-review.md)에 따라 한 번 읽어 원 요청으로 보존합니다. `stage-sources.json`에는 실제 맵 음원과 영상 판본을 따로 적습니다. 무인 작업은 청취 전에 지정한 영상을 소리와 함께 확보하며, 검증한 저장본은 재사용합니다. 같은 소절에서 Cinema 직접 재생, 장면 재해석, 영상 없는 연출을 비교하세요. Cinema와 다른 모드를 함께 쓸 수 있습니다. 음악과 장면이 이미 잘 드러나면 [현재 조합을 유지하세요](ko/beat-saber-mapping/references/stage-concepts.md#모드-조합을-고르는-기준). ZIP만 요청받아도 `--final`을 실행하고 설치는 생략합니다.
 
 The example records the list only. Adapt the mode, output and exclusions to your request. 아래 예시는 목록만 기록합니다. 진행 방식, 전달 범위와 제외 번호를 요청에 맞게 바꾸세요.
 
