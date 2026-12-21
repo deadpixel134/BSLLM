@@ -1,4 +1,5 @@
 """Exercise both shipped skills offline with synthetic map packages."""
+import hashlib
 import io
 import json
 import subprocess
@@ -34,12 +35,14 @@ def save(path, value):
 
 def package(path, cinema=None):
     info = {"_version": "2.1.0", "_songFilename": "song.egg", "_coverImageFilename": "cover.png",
-            "_difficultyBeatmapSets": [{"_difficultyBeatmaps": [{"_beatmapFilename": "Expert.dat"}]}]}
+            "_difficultyBeatmapSets": [{"_beatmapCharacteristicName": "Standard",
+                                         "_difficultyBeatmaps": [{"_difficulty": "Expert",
+                                                                 "_beatmapFilename": "Expert.dat"}]}]}
     with ZipFile(path, "w") as z:
         z.writestr("Info.dat", json.dumps(info))
         z.writestr("song.egg", b"audio")
         z.writestr("cover.png", b"cover")
-        z.writestr("Expert.dat", '{"version":"3.3.0"}')
+        z.writestr("Expert.dat", '{"version":"3.3.0","colorNotes":[{"b":1,"c":0}]}')
         if cinema is not None:
             z.writestr("cinema-video.json", json.dumps(cinema))
 
@@ -48,11 +51,34 @@ class ReviewCases:
     def setUp(self):
         self.scripts = Path(__file__).resolve().parents[1] / self.lang / "beat-saber-mapping/scripts"
         self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        self.scope = self.root / "request-scope.json"
         self.sources = self.root / "stage-sources.json"
         self.review = self.root / "stage-review.json"
         self.batch = {"1": dict(audio="a1", kind="audio", video=None, zip="01.zip"),
                       "11": dict(audio="a2", kind="mv", video="abc", zip="11.zip"),
                       "14": dict(exclude="User requested omission of the existing map.")}
+
+    def record_request(self, unattended=False):
+        items = {}
+        for key, source in self.batch.items():
+            if "exclude" in source:
+                items[key] = []
+            else:
+                links = [source["audio"], source["video"], *source.get("videos", [])]
+                items[key] = list(dict.fromkeys(x for x in links if x))
+        save(self.scope, dict(mode="unattended" if unattended else "interactive",
+                              delivery="install", items=items, exclude=["14"],
+                              playback=[k for k, v in self.batch.items() if v.get("required")]))
+
+    @staticmethod
+    def complete(row, decision):
+        row.update({k: v for k, v in decision.items() if k not in ("at", "scene", "edit")})
+        for note in row.get("observations", []):
+            if "at" in decision:
+                note.update(at=decision["at"], mapAt=decision["at"] + 2,
+                            scene=decision["scene"], edit=decision["edit"])
+                if not row["unattended"]:
+                    note["duration"] = 90
 
     def cli(self, *args, ok=True):
         result = subprocess.run([sys.executable, "-B", "-X", "utf8", self.scripts / "stage_review.py",
@@ -63,15 +89,17 @@ class ReviewCases:
 
     def init(self, video=VIDEO, **extra):
         save(self.sources, self.batch)
+        self.record_request()
         self.cli("--init")
         rows = json.loads(self.review.read_text(encoding="utf-8-sig"))
         self.assertEqual(rows.keys(), self.batch.keys() - {"14"})
         for key, decision in {"1": AUDIO, "11": video, **extra}.items():
-            rows[key].update(decision)
+            self.complete(rows[key], decision)
         save(self.review, rows)
         return rows
 
     def test_source_cannot_silently_drop_a_candidate(self):
+        self.record_request()
         for change in (dict(video=None), dict(kind="audio"), dict(zip="01.zip")):
             with self.subTest(change=change):
                 save(self.sources, {**self.batch, "11": {**self.batch["11"], **change}})
@@ -112,7 +140,12 @@ class ReviewCases:
         for key, field in [("1", "reason"), ("1", "stage"), ("11", "stage"), ("11", "comparison"),
                            ("11", "at"), ("11", "edit"), ("11", "scene")]:
             with self.subTest(song=key, field=field):
-                save(self.review, {**rows, key: {**rows[key], field: " "}})
+                altered = json.loads(json.dumps(rows))
+                target = altered[key]
+                if field in ("at", "edit", "scene"):
+                    target = target["observations"][0]
+                target[field] = " "
+                save(self.review, altered)
                 self.cli(ok=False)
         for key, decision in [("1", SKIP), ("1", VIDEO), ("11", AUDIO)]:
             with self.subTest(song=key, decision=decision["decision"]):
@@ -140,7 +173,7 @@ class ReviewCases:
         self.batch["11"]["required"] = True
         rows = self.init(SKIP)
         self.cli(ok=False)
-        rows["11"].update(VIDEO)
+        self.complete(rows["11"], VIDEO)
         save(self.review, rows)
         self.cli()
 
@@ -183,7 +216,7 @@ class ReviewCases:
     def test_excerpt_must_explain_coverage(self):
         rows = self.init(dict(VIDEO, edit="different"))
         self.cli(ok=False)
-        rows["11"]["edit"] = "excerpt"
+        rows["11"]["observations"][0]["edit"] = "excerpt"
         save(self.review, rows)
         self.cli(ok=False)
         rows["11"]["coverage"] = "Video ends at map 62s. Continue with amber lighting."
@@ -215,7 +248,7 @@ class ReviewCases:
     def isolated_installer(self):
         self.enterContext(patch.dict(sys.modules))
         self.enterContext(patch.object(sys, "path", [str(self.scripts), *sys.path]))
-        for name in ("install_map", "stage_review", "stage_media"):
+        for name in ("install_map", "stage_review", "stage_media", "request_scope", "chart_checks", "difficulty_gap"):
             sys.modules.pop(name, None)
         import install_map
 
@@ -238,7 +271,10 @@ class ReviewCases:
             self.attempts.append(source)
             if source in self.unavailable:
                 raise OSError("Reference unavailable")
-            return dict(source=source, path="clip.mp4", sha256="a" * 64, bytes=123,
+            clip = self.root / (source + ".mp4")
+            raw = video.encode("utf8")
+            clip.write_bytes(raw)
+            return dict(source=source, path=str(clip), sha256=hashlib.sha256(raw).hexdigest(), bytes=len(raw),
                         width=10, height=10, duration=12)
 
         self.enterContext(patch.object(stage_media, "fetch_one", side_effect=fetch))
@@ -268,6 +304,7 @@ class ReviewCases:
         self.batch["6"] = dict(audio=later, kind="visualizer", video=later, zip="06.zip")
         save(self.sources, self.batch)
         self.unavailable.add(self.key(extra))
+        self.record_request(True)
         run("--init", "--unattended", ok=False)
         self.assertEqual(self.acquire.call_count, 2)
         self.assertCountEqual(self.attempts, map(self.key, (primary, extra, later)))
@@ -276,7 +313,7 @@ class ReviewCases:
         self.assertTrue(all(row["decision"] == "pending" for row in rows.values()))
         pending = rows["3"].copy()
         for song, decision in [("1", AUDIO), ("3", DEFER), ("6", dict(SKIP, at=4))]:
-            rows[song].update(decision)
+            self.complete(rows[song], decision)
             package(self.root / self.batch[song]["zip"])
         save(self.review, rows)
         audio = self.root / "01.zip"
@@ -299,7 +336,7 @@ class ReviewCases:
             for field in ("decision", "stage", "reason"):
                 self.assertEqual(retried[song][field], rows[song][field])
         run(ok=False)
-        retried["3"].update(dict(REFERENCE, at=5))
+        self.complete(retried["3"], dict(REFERENCE, at=5))
         save(self.review, retried)
         run("--fetch")
         unchanged = json.loads(self.review.read_text(encoding="utf-8-sig"))
@@ -317,6 +354,7 @@ class ReviewCases:
         video = "https://www.youtube.com/watch?v=VideoTest04"
         self.batch["11"]["video"] = video
         save(self.sources, self.batch)
+        self.record_request(True)
         run("--init", "--unattended")
         self.assertEqual(self.attempts, [self.key(video)])
         rows = json.loads(self.review.read_text(encoding="utf-8-sig"))
@@ -324,7 +362,7 @@ class ReviewCases:
         rows["1"].update(AUDIO)
         save(self.review, {**rows, "11": {**rows["11"], **DEFER}})
         run(ok=False)
-        rows["11"].update(dict(SKIP, at=4))
+        self.complete(rows["11"], dict(SKIP, at=4))
         save(self.review, rows)
         self.acquire.reset_mock()
         self.attempts.clear()
@@ -335,6 +373,7 @@ class ReviewCases:
         run = self.mock_media()
         del self.batch["11"]
         save(self.sources, self.batch)
+        self.record_request(True)
         run("--init", "--unattended")
         rows = json.loads(self.review.read_text(encoding="utf-8-sig"))
         rows["1"].update(AUDIO)
@@ -375,10 +414,11 @@ class ReviewCases:
         run = self.mock_media()
         self.batch["11"]["video"] = "VideoTest05"
         save(self.sources, self.batch)
+        self.record_request()
         run("--init")
         rows = json.loads(self.review.read_text(encoding="utf-8-sig"))
         rows["1"].update(AUDIO)
-        rows["11"].update(REFERENCE)
+        self.complete(rows["11"], REFERENCE)
         save(self.review, rows)
         run()
         self.assert_offline()
@@ -392,7 +432,9 @@ class ReviewCases:
         def check(**kwargs):
             return install_map.install(audio, game=self.root, check=True, **kwargs)["status"]
 
-        self.assertEqual(check(), "would_install")
+        with self.assertRaises(ValueError):
+            check()
+        self.assertEqual(check(existing_map=True), "would_install")
         with self.assertRaises(ValueError):
             check(stage_review=True)
         save(self.sources, self.batch)
@@ -401,7 +443,7 @@ class ReviewCases:
         rows = self.init({})
         with self.assertRaises(ValueError):
             check()
-        rows["11"].update(VIDEO)
+        self.complete(rows["11"], VIDEO)
         save(self.review, rows)
         self.assertEqual(check(stage_review=True), "would_install")
         self.assertEqual(check(), "would_install")
@@ -410,9 +452,12 @@ class ReviewCases:
         with self.assertRaises(ValueError):
             check()
         self.review.unlink()
+        with self.assertRaises(ValueError):
+            check(existing_map=True)
+        self.scope.unlink()
         with ZipFile(audio) as z:
             z.extractall(levels / audio.stem)
-        self.assertEqual(check(), "already_installed")
+        self.assertEqual(check(existing_map=True), "already_installed")
 
 
 class English(ReviewCases, unittest.TestCase):

@@ -11,13 +11,16 @@ import argparse
 from dataclasses import asdict, dataclass
 import json
 import math
-import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 from zipfile import BadZipFile, ZipFile
+
+if __package__:
+    from .stage_media import binary
+else:
+    from stage_media import binary
 
 
 @dataclass(frozen=True)
@@ -54,7 +57,8 @@ class Policy:
 
 
 def ffmpeg_path(executable=None):
-    candidate = executable or os.getenv("FFMPEG") or shutil.which("ffmpeg")
+    # Use the same system FFmpeg as media preparation before a bundled fallback.
+    candidate = executable or binary("ffmpeg")
     if candidate:
         return str(candidate)
     try:
@@ -262,11 +266,13 @@ def process(path, out=None, *, policy=Policy(), ffmpeg=None, quality=10, check=F
         result["comparison"] = compare_gain(song_source(compare), original, ffmpeg)
     if out is None:
         return result
+    tries = 0
     if reuse:
         data = original.read_bytes()
-        tries, encoded = 0, m
+        encoded = m
     else:
-        for tries in range(1, 6):
+        for _ in range(5):
+            tries += 1
             data, _ = _ffmpeg(original, ["-map_metadata", "-1", "-map_chapters", "-1",
                              "-af", f"asettb=1/sr,asetpts=N,volume={gain:.4f}dB:precision=double",
                              "-c:a", "libvorbis", "-q:a", str(quality),
