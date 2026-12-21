@@ -1,6 +1,8 @@
-# Inspect every approach
+# Check approach and visibility
 
-The same scenery can be behind one difficulty's notes and reach through another's. Keep a single scene when possible, then check each chart on its own timeline, including alternate characteristics. Preserve gameplay, NJS, jump offsets and supported metadata during a visual edit.
+Plan for clear swings, approach, HUD and lettering during production. On the merged build, sample the key passages once for each chart at its own jump settings. Keep central scenery and effects behind the notes if players can read the cues in time. Preserve gameplay, NJS, jump offsets and supported metadata during a visual edit.
+
+**Use the diagnostics below only as needed.** If the next arrow appears late or a dodge cue disappears, inspect timing and depth locally. If lettering blends into the background, check contrast and exposure. Reserve per-eye projection, frame analysis and layer toggles for suspected problems or specific requests. Adjust only confirmed obstructions.
 
 ## Read the package first
 
@@ -48,7 +50,7 @@ python -B scripts/stage_readability.py samples.json --strict
 
 Use NumPy for projection. The first two windows above use audio seconds. For an environment change, first check its switch separately. Project additions against a baseline that already uses the new environment. Supply a corresponding Info.dat beside each DAT. `--before` alone checks bindings and gameplay. `--span` projects supported [stage_cues](../scripts/stage_cues.py) additions. In strict mode investigate exit 1 for candidates and 2 for invalid input. Unsupported object types, custom shaders, full arc bodies and actual glow require separate inspection. A clean result cannot certify those layers.
 
-Use [stage_sight](../scripts/stage_sight.py) for map defaults first. A matching replay may then supply either `--jump-distance` in metres or `--player-offset` in beats. Keep the observed height and play modifiers separate from the map defaults. Recheck each phrase after a common change and restrict any remaining adjustment to its affected variant.
+Use [stage_sight](../scripts/stage_sight.py) for map defaults first. A matching replay may then supply either `--jump-distance` in metres or `--player-offset` in beats. Keep the observed height and play modifiers separate from the map defaults. Recheck the edited passage in charts sharing the change and restrict any remaining adjustment to its affected variant.
 
 Test upper captions against ceilings, columns and rails **before** raising them. Preserve an alternating left/right response. To pull side text inward, try keeping X fixed while increasing Z. Moving each caption from 13.6 m to 16.6 m at |X|=7.8 m reduces the horizontal angle from about 29.8° to 25.2°. Recover letter size by scaling around the caption's center. Check the support plate, line breaks, dwell, first and last glyph, both eyes and any flat spectator crop.
 

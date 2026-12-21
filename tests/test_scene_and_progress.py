@@ -241,18 +241,26 @@ class Cases(Fixture):
         save(self.review, rows)
         self.assertIn("missing scene evidence", self.cli("--final", ok=False))
 
-    def test_mirror_scale_recurrence_requires_review_bound_to_package(self):
+    def test_musical_mirrors_are_advisory_and_optional_notes_must_match(self):
         rows = self.start()
         package = self.root / "1.zip"
         build(self.root / "7.zip")
         build(package, edit=lambda *args: movement(*args, repeats=7))
-        self.assertIn("repetition.comparison", self.cli("--final", ok=False))
-        rows["1"]["repetition"] = dict(sha256=digest(package.read_bytes()),
-                                      comparison="The response switches sides when the second singer enters.")
-        save(self.review, rows)
+        # The ordinary merged review still applies without a separate comparison.
+        self.cli("--final", ok=False)
         judge(self)
         finding = self.cli("--final")["variants"]["1"][0]["repeatCandidates"][0]
         self.assertEqual((finding["returns"], finding["opposite"]), (7, 6))
+
+        note = dict(sha256="0" * 64, comparison="The second singer answers from the opposite side.")
+        rows["1"]["repetition"] = note
+        save(self.review, rows)
+        self.assertIn("repetition.sha256", self.cli("--final", ok=False))
+        note["sha256"] = digest(package.read_bytes())
+        save(self.review, rows)
+        self.cli("--final")
+        del rows["1"]["repetition"]
+        save(self.review, rows)
         build(package, notes=51, edit=lambda *args: movement(*args, repeats=7))
         self.cli("--final", ok=False)
 
