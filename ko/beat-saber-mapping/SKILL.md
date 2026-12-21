@@ -9,7 +9,7 @@ description: Beat Saber(비트세이버) 커스텀 맵을 만들거나 고치고
 
 ## 요청에 맞는 경로
 
-해당하는 행만 따라. 한 곡에 채보와 무대를 함께 맡으면 자료 준비와 청취를 한 번만 해.
+해당하는 행만 따라. **링크 하나로 한 곡을 만들 때도** 채보와 무대는 [서로 다른 두 에이전트에게 맡겨](references/handoffs.md). 메인은 준비·청취 자료를 공유하고 통합과 검증을 맡아. 위임 전에 곡별로 진행 상태를 기록하고, 중단 후에는 같은 기록에서 이어 가.
 
 | 요청 | 필요한 절차 | 지킬 범위 |
 |---|---|---|
@@ -24,7 +24,7 @@ description: Beat Saber(비트세이버) 커스텀 맵을 만들거나 고치고
 
 ## 준비와 결정
 
-1. 새 무대·전면 개편은 전용 ZIP 폴더 `DIR`에 [원 요청과 제작 목록](references/stage-review.md#한-곡도-빠뜨리지-않기)을 먼저 준비해. `request-scope.json`은 원문에서, `stage-sources.json`은 실제 음원과 영상 배정에서 만들어. 무대 없이 신규 채보만 만들 때는 `task`를 `chart`로 두고 자료 폴더를 ZIP과 분리해.
+1. 새 무대·전면 개편은 전용 ZIP 폴더 `DIR`에 [원 요청과 제작 목록](references/stage-review.md#한-곡도-빠뜨리지-않기)을 먼저 준비해. `request-scope.json`은 원문에서, `stage-sources.json`은 실제 음원과 영상 배정에서 만들어. 무대 전용이면 `task`를 `stage-only`로 둬. 무대 없이 신규 채보만 만들 때는 `task`를 `chart`로 두고 자료 폴더를 ZIP과 분리해.
 2. **위 제작 절차에서 무인은 청취 전에 `python -B scripts/stage_review.py DIR --init --unattended`로 지정 영상을 소리와 함께 전부 확보해.** 대화형이나 명시적 다운로드 금지는 `--init`만 써. 실패 곡은 미완료로 두고 다른 곡을 분석하면서 원인을 해결해. 다운로드 재시도는 `--fetch`를 써. 재개 시 원 요청과 달라진 입력은 `--refresh`로 다시 검토해.
 3. 전체 제작은 전곡, 국소 수정은 대상과 앞뒤를 직접 들어. 영상마다 시각·장면·대응 소리와 편집 차이를 기록해. 무대는 보여 줄 장면을 정한 뒤 같은 소절의 직접 재생·재해석·영상 없는 안을 비교해. Cinema에 우선순위나 할당량을 두지 마. [모드별 역할](references/stage-concepts.md)을 비교하고 Vivify는 별도 제한이 없으면 Noodle Extensions와 함께 써. 플레이어 시점은 허용받은 범위 외에는 고정해.
 4. 위임한 항목은 비교·근거를 남기고 추천을 적용해. 미정 사항에 따라 결과가 달라지면 청취 후 초안·계획·코드 작성 전에 [합의 절차](references/clarify.md)를 따라. 인터뷰로 합의했으면 확인받은 내용을 저장하고 그 턴을 끝내. 검토 기록을 만든 경우 구현 전 `python -B scripts/stage_review.py DIR`을 실행해.
@@ -33,7 +33,7 @@ description: Beat Saber(비트세이버) 커스텀 맵을 만들거나 고치고
 
 강세와 쉼, 손별 진입·회수와 체중 이동을 우선해. 수치를 채우려 빈 박에 노트를 넣지 마. 채보 완성 후 [필수 조건과 예상치](references/checks.md#필수-조건과-예상치)를 따로 대조해. 예상 범위에서 10% 이상 벗어나면 해당 판본의 확정·설치를 보류하고 기존 확인 절차를 지켜. 승인한 같은 차이를 다시 묻지 마.
 
-각 판본의 접근 가림과 [최종 ZIP](references/checks.md)을 확인해. 새 무대·전면 개편은 파일만 전달해도 `python -B scripts/stage_review.py DIR --final`을 실행해. 채보 전용 검토는 `--packages ZIP_DIR`을 더해. 완성본은 설치 제외·파일 전용 지시가 없으면 검증 직후 [로컬 설치와 해시 대조](references/install.md)까지 해. 원 요청과 완료·보류 번호를 대조하고 파일 검사·리플레이·실기 체감을 구분해 보고해.
+각 판본의 접근 가림과 [최종 ZIP](references/checks.md)을 확인해. 전체 제작·새 무대·신규 채보는 메인이 [실제 결과와 대안을 검토](references/quality.md)하고 파일만 전달해도 `python -B scripts/stage_review.py DIR --final`을 실행해. 채보 전용 검토는 `--packages ZIP_DIR`을 더해. 완성본은 설치 제외·파일 전용 지시가 없으면 검증 직후 [로컬 설치와 해시 대조](references/install.md)까지 해. 원 요청과 완료·보류 번호를 대조하고 파일 검사·리플레이·실기 체감을 구분해 보고해.
 
 ## 해당할 때만 열어
 

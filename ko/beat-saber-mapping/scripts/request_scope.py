@@ -58,6 +58,18 @@ def filled(value):
     return isinstance(value, str) and bool(value.strip())
 
 
+def prose(value):
+    """Catch empty approvals and draft prompts. Editorial quality still needs a reviewer."""
+    if not filled(value):
+        return False
+    key = "".join(c for c in value.casefold() if c.isalnum())
+    return bool(key) and key not in {
+        "yes", "no", "true", "pass", "approved", "done", "good", "ok", "fine", "na", "tbd", "todo", "none",
+        "nice", "looksok", "looksgood", "same", "asabove", "확인", "확인완료", "완료", "검토완료", "양호",
+        "검토", "적합", "합격", "이상없음", "문제없음", "좋음", "곡에잘맞음", "생략", "없음", "해당없음", "동일"
+    }
+
+
 def filename(name):
     return (filled(name) and name[-1] not in ". " and not PureWindowsPath(name).is_reserved()
             and not any(ord(c) < 32 or c in '<>:"/\\|?*' for c in name))
@@ -74,13 +86,17 @@ def label_key(name):
     return "expert+" if key == "expertplus" else key
 
 
+def roles(scope):
+    return {"chart": ["chart"], "stage-only": ["stage"]}.get(scope.get("task"), ["chart", "stage"])
+
+
 def validate(scope):
     allowed = {"mode", "items", "exclude", "delivery", "task", "variants", "requirements",
                "downloads", "delegated", "listSHA256", "audio", "videos", "playback", "forecasts"}
     require(not scope.keys() - allowed, f"Unknown request fields: {sorted(scope.keys() - allowed)}")
     require(scope.get("mode") in ("unattended", "interactive"), "Set request mode: unattended or interactive")
     require(scope.get("delivery") in ("zip", "install"), "Set delivery: zip or install")
-    require(scope.get("task", "stage") in ("stage", "chart"), "Set task: stage or chart")
+    require(scope.get("task", "stage") in ("stage", "stage-only", "chart"), "Set task: stage, stage-only or chart")
     require(scope.get("downloads", "default") in ("default", "forbid"), "Use downloads: forbid or omit it")
     items = scope.get("items")
     require(isinstance(items, dict) and items, "Record the original numbered items before mapping")
@@ -249,4 +265,4 @@ def roster(folder):
 
 def private_record(name):
     key = name.casefold()
-    return key in (SCOPE, SOURCES, REVIEW) or key.startswith("stage-review.previous-") or key.endswith(".installed.json")
+    return key in (SCOPE, SOURCES, REVIEW) or key.startswith("stage-review.previous-") or key.endswith((".installed.json", ".review.json")) or key == "review.json"

@@ -2,6 +2,7 @@
 import hashlib
 import io
 import json
+from example_review import judge
 import subprocess
 import sys
 import unittest
@@ -10,8 +11,10 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from zipfile import ZipFile
 
+from test_request_scope import scene
 
-AUDIO = dict(decision="na", reason="Only a static album cover is available.",
+
+AUDIO = dict(**scene(), decision="na", reason="Only a static album cover is available.",
              stage="Chroma pulses trace the bass line.")
 VIDEO = dict(decision="use", edit="same", at=5, scene="Orange sunrise behind the first verse",
              comparison="A light sweep alone loses the skyline that frames the first verse.",
@@ -42,7 +45,7 @@ def package(path, cinema=None):
         z.writestr("Info.dat", json.dumps(info))
         z.writestr("song.egg", b"audio")
         z.writestr("cover.png", b"cover")
-        z.writestr("Expert.dat", '{"version":"3.3.0","colorNotes":[{"b":1,"c":0}]}')
+        z.writestr("Expert.dat", '{"version":"3.3.0","colorNotes":[{"b":1,"c":0}],"basicBeatmapEvents":[{"b":0,"et":2,"i":1}]}')
         if cinema is not None:
             z.writestr("cinema-video.json", json.dumps(cinema))
 
@@ -72,6 +75,7 @@ class ReviewCases:
 
     @staticmethod
     def complete(row, decision):
+        row.update(scene(row["source"]))
         row.update({k: v for k, v in decision.items() if k not in ("at", "scene", "edit")})
         for note in row.get("observations", []):
             if "at" in decision:
@@ -158,6 +162,7 @@ class ReviewCases:
         rows = self.init(REFERENCE, **{"3": SKIP, "6": DEFER})
         for key in rows:
             package(self.root / self.batch[key]["zip"])
+        judge(self)
         self.cli("--final")
         for key in ("11", "3", "6"):
             with self.subTest(song=key):
@@ -193,6 +198,8 @@ class ReviewCases:
         for config in [None, dict(CONFIG, videoID="wrong"), dict(CONFIG, offset=2000), CONFIG]:
             with self.subTest(config=config):
                 package(self.root / "11.zip", config)
+                if config == CONFIG:
+                    judge(self)
                 self.cli("--final", ok=config == CONFIG)
         package(self.root / "01.zip", CONFIG)
         self.cli("--final", ok=False)
@@ -230,15 +237,18 @@ class ReviewCases:
         audio = self.root / "01.zip"
         package(audio)
 
+        judge(self)
+
         def changed():
             rows["11"]["reason"] = "Revised framing after the last shot."
             save(self.review, rows)
 
         with patch.object(installer, "running", return_value=False):
             with patch.object(installer, "wait_until_closed", side_effect=changed):
-                with self.assertRaises(RuntimeError):
+                with self.assertRaises((RuntimeError, ValueError)):
                     installer.install(audio, game=self.root, stage_review=True)
             self.assertEqual(list(levels.iterdir()), [])
+            judge(self)
             receipt = installer.install(audio, game=self.root, stage_review=True)
             self.assertEqual(receipt["status"], "installed")
             saved = json.loads(Path(receipt["receipt"]).read_text(encoding="utf-8"))
@@ -248,7 +258,8 @@ class ReviewCases:
     def isolated_installer(self):
         self.enterContext(patch.dict(sys.modules))
         self.enterContext(patch.object(sys, "path", [str(self.scripts), *sys.path]))
-        for name in ("install_map", "stage_review", "stage_media", "request_scope", "chart_checks", "difficulty_gap"):
+        for name in ("install_map", "stage_review", "stage_media", "request_scope", "chart_checks", "difficulty_gap",
+                     "mapping_progress", "quality_review", "scene_review", "pattern_review", "game_access"):
             sys.modules.pop(name, None)
         import install_map
 
@@ -262,6 +273,7 @@ class ReviewCases:
         import stage_media
         import stage_review
 
+        self.sr = stage_review
         self.key = stage_media.key
         self.unavailable = set()
         self.attempts = []
@@ -344,6 +356,7 @@ class ReviewCases:
         self.acquire.reset_mock()
         self.attempts.clear()
         run()
+        judge(self)
         run("--final")
         status = self.installer.install(audio, game=self.root, check=True)["status"]
         self.assertEqual(status, "would_install")
@@ -386,6 +399,7 @@ class ReviewCases:
         self.init()
         package(self.root / "01.zip")
         package(self.root / "11.zip", dict(CONFIG, videoID="VideoTest08"))
+        judge(self)
         self.cli("--final")
         package(self.root / "11.zip", dict(CONFIG, videoID="VideoTest09"))
         self.cli("--final", ok=False)
@@ -445,6 +459,7 @@ class ReviewCases:
             check()
         self.complete(rows["11"], VIDEO)
         save(self.review, rows)
+        judge(self)
         self.assertEqual(check(stage_review=True), "would_install")
         self.assertEqual(check(), "would_install")
         self.assertEqual(list(levels.iterdir()), [])
@@ -455,9 +470,13 @@ class ReviewCases:
         with self.assertRaises(ValueError):
             check(existing_map=True)
         self.scope.unlink()
-        with ZipFile(audio) as z:
-            z.extractall(levels / audio.stem)
+        with patch.object(install_map, "running", return_value=False):
+            self.assertEqual(install_map.install(audio, game=self.root, existing_map=True)["status"], "installed")
         self.assertEqual(check(existing_map=True), "already_installed")
+        with patch.object(install_map.game_access, "check", side_effect=PermissionError("existing")) as denied:
+            with self.assertRaises(PermissionError):
+                check(existing_map=True)
+            self.assertNotIn("candidate", denied.call_args.kwargs)
 
 
 class English(ReviewCases, unittest.TestCase):

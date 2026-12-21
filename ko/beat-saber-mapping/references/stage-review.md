@@ -97,8 +97,30 @@ python -B scripts/stage_review.py DIR --capture songs.txt --mode unattended --de
 
 `use`는 주 영상과 음원의 시작·중간·끝에서 같은 소리를 찾아 `sync`에 `[[맵 초, 영상 초], ...]`로 적어. `[[2,0],[32,30],[62,60]]`이면 `offsetMs`는 `-2000`이야. 주 영상의 관찰 시각 쌍이나 동기화 지점이 설정과 100ms 넘게 어긋나면 실패해. [시각 대조](stage-tools.md#영상의-시간-맞추기)로 구간 사이의 전환도 확인해. 편집이 다른 영상을 일정 오프셋으로 전곡에 강제하지 마. 일치하는 일부만 쓸 때는 `excerpt`와 `coverage`에 경계와 나머지 구간의 처리를 남겨.
 
+### 구절과 완성본을 연결해
+
+무대가 있는 곡마다 기존 검토 행에 아래 항목을 더해. 보컬이 중심이면 [가사와 소품을 함께 쓰는 안](stage-direction.md#가사를-읽을-시간을-남겨)을 같은 호흡에서 글자 없이 연출한 안과 비교해. 공식 문구·이번 가창 시점과 읽을 시간을 확인해. 영상에 작은 자막이 있어도 직접 만든 짧은 구절은 별도로 검토해. 전곡 자막이나 개별 낱말 강조를 기본값으로 두지 마.
+
+```json
+{
+  "lyrics":{"mode":"stage","reason":"선창과 답이 다른 화자에게 넘어간다.","beat":32,
+            "withWords":"간판에 질문을 쓰면 답하는 쪽이 보인다.","withoutWords":"테두리의 점등만으로는 화자가 모호하다."},
+  "development":"처음에는 간판에 한 줄만 남기고, 답이 돌아오면 마지막 획이 문을 여는 손잡이가 된다.",
+  "scenes":[
+    {"beat":32,"sound":"첫 선창 끝의 모음","change":"간판의 테두리가 멈추고 구절이 읽힌다","target":"track:frame","words":"track:call"},
+    {"beat":96,"sound":"합창으로 바뀌는 응답","change":"문이 열리며 글씨 뒤의 공간이 드러난다","target":"track:door","words":"track:answer"}
+  ]
+}
+```
+
+- `lyrics.mode`는 직접 만든 구절 `stage`, 재생 영상이 보여 주는 가사 `video`, 가창이 있지만 글자를 덜어낸 `omit`, 연주곡 `instrumental`, 문구 미확인 `uncertain` 중에서 정해. `reason`에는 들은 근거와 선택 이유를 적어. 연주곡 외에는 실제 장면의 `beat`에서 글자와 소품을 함께 쓴 안 `withWords`와 글자를 뺀 안 `withoutWords`를 비교해. 문구를 채택했다면 해당 글자가 나오는 박을 써. 불확실한 발음을 만들어 쓰지 마.
+- `scenes`에 처음과 되돌아오는 대목 등 실제 대표 장면을 맵 박 순으로 적어. `development`는 같은 소재의 역할이 어떻게 달라지거나 왜 이어지는지 설명해. 박의 길이가 바뀌면 실제 마디와 구절을 따라. 고정 BPM으로 바꾼 마디 사이의 수치 차이를 장면 전환으로 쓰지 마.
+- `target`은 해당 박에 작동하는 `track:이름`, `asset:경로`, 기본 조명 `light:종류번호`, 이벤트 박스 `group:그룹번호` 또는 `cinema`야. 글자가 나오는 장면의 `words`는 글자 트랙·에셋 또는 `cinema`로 연결해. 활성 이벤트 안의 박을 써. 내장 조명은 이벤트 시작 박을 써. 채보 전용은 이 항목을 생략해.
+- [반복 검사](../scripts/scene_review.py)는 `python -B scripts/scene_review.py MAP.zip`으로 따로 볼 수 있어. 같은 때 끝나는 여러 선의 배치와 각도를 비교해 색·크기·좌우만 바뀐 후보를 찾아. 후보가 있으면 첫 등장과 재등장, 가장 조밀한 대목을 원속도로 대조해. 근거가 약한 반복은 고쳐. 남은 후보는 `repetition`에 최종 ZIP의 `sha256`과 비교한 소리·역할·시각 및 확인 범위를 `comparison`으로 적어. 형상 일치만으로 실패나 성공을 정하지 마.
+- `--final`은 판본마다 해당 이벤트와 연결 대상을 확인해. 영상 설정만으로 화면 속 문구를 읽을 수 있는지, 트랙만으로 획이 보이는지 알 수 없어. 지속되는 정지 화면, 셰이더, 실제 발음과 판독 시간은 음악과 함께 따로 확인하고 [확인한 범위](stage-readability.md)를 밝혀.
+
 ### 4. 실제 결과를 대조해
 
 1. 구현 전 `python -B scripts/stage_review.py DIR`을 실행해. 누락·중복·원 요청 변경·미검토를 해결해.
-2. ZIP만 전달해도 `python -B scripts/stage_review.py DIR --final`로 실제 묶음을 확인해. 채보 전용은 `--packages ZIP_DIR`을 더해. 자료·검토·백업은 ZIP 밖에 둬. 직접 재생할 때만 루트에 `cinema-video.json`을 두고 해당 `videoID` 또는 `videoUrl`과 `offset`(ms)을 대조해. 허용된 로컬 전용 `videoFile`이면 ZIP 안의 실제 파일도 확인해. 공개용에는 영상 원본을 넣지 마.
+2. [완성본과 대안을 직접 검토](quality.md)한 뒤 ZIP만 전달해도 `python -B scripts/stage_review.py DIR --final`로 실제 묶음을 확인해. 채보 전용은 `--packages ZIP_DIR`을 더해. 자료·검토·백업은 ZIP 밖에 둬. 직접 재생할 때만 루트에 `cinema-video.json`을 두고 해당 `videoID` 또는 `videoUrl`과 `offset`(ms)을 대조해. 허용된 로컬 전용 `videoFile`이면 ZIP 안의 실제 파일도 확인해. 공개용에는 영상 원본을 넣지 마.
 3. [설치](install.md) 대상만 설치해. 요청·제외·완료·보류 번호와 판본, 결정 근거와 실제 확인 범위를 보고해. 검사는 자료와 기록의 일치를 확인해. 직접 감상, 조합의 적절성, 실기에서의 동작은 별도로 검증해.

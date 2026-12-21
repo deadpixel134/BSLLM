@@ -41,6 +41,16 @@ The example records the list only. Adapt the mode, output and exclusions to your
 python -B scripts/stage_review.py dist --capture songs.txt --mode unattended --delivery zip --exclude 3 --variants "Expert+" Tech
 ```
 
+### Separate roles and resume work · 역할 분담과 작업 재개
+
+For a combined build, follow the [per-song handoff guide](en/beat-saber-mapping/references/handoffs.md) even for a single link. Check saved outputs with `python -B scripts/mapping_progress.py DIR` after interruptions. For existing stage reviews, retain the sources and add the [lyric decision, scene cues and development](en/beat-saber-mapping/references/stage-review.md#link-the-phrase-to-the-finished-scene) before the next build. Review recurring shapes against the final ZIP. Chart-only work skips scene decisions.
+
+한 곡도 채보와 무대를 [별도 담당에게 맡기고](ko/beat-saber-mapping/references/handoffs.md) 할당량이 끊기면 같은 폴더에서 `python -B scripts/mapping_progress.py DIR`로 이어갈 지점을 확인하세요. 이전 무대 기록은 출처를 유지하고 [가사 선택과 주요 장면](ko/beat-saber-mapping/references/stage-review.md#구절과-완성본을-연결해)을 보완하세요. 반복 도안은 최종 ZIP에서 대조합니다. 채보 전용 검토에는 무대 판단이 필요 없습니다.
+
+The lead [reviews the finished files](en/beat-saber-mapping/references/quality.md) at real music cues with `--inspect SONG`, then runs `--final`. The default builds both roles. Choose `stage-only` or `chart` only for that original scope. Keep private preview files and observations outside the ZIP.
+
+메인이 [완성본을 보고](ko/beat-saber-mapping/references/quality.md) 실제 박과 장면을 `--inspect SONG`으로 대조한 뒤 `--final`을 실행합니다. 원 요청이 한 분야만 다루면 `stage-only` 또는 `chart`를 선택하세요. 미리보기와 검토 기록은 ZIP 밖에 둡니다.
+
 ## Preview a stage · 무대 미리보기
 
 From the extracted skill folder, run the commands below. Open `focus.svg` in a browser. At beat 33, compare the two props with the HUD. At 34.6 and 35, follow the rays back toward the center. Use a fresh filename each time.

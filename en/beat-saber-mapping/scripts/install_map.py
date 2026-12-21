@@ -17,9 +17,11 @@ from zipfile import BadZipFile, ZipFile
 if __package__:
     from .stage_review import for_install
     from .chart_checks import map_files
+    from . import game_access
 else:
     from stage_review import for_install
     from chart_checks import map_files
+    import game_access
 
 
 def component(name):
@@ -182,6 +184,7 @@ def install(package, *, game, folder=None, previous=None, sha256=None, check=Fal
                 info["stageReview"] = review
             if old == expected:
                 verify(views, dest, expected)
+                info["gameAccess"] = game_access.check(dest, expected)
                 return dict(info, status="already_installed")
             if old is not None:
                 if previous is None and prior is None:
@@ -203,6 +206,7 @@ def install(package, *, game, folder=None, previous=None, sha256=None, check=Fal
                         shutil.copyfileobj(src, dst, 1024 * 1024)
                 if files(fresh) != expected:
                     raise RuntimeError("Staged files differ from the ZIP.")
+                info["stageAccess"] = game_access.check(fresh, expected, candidate=True)
                 backup = None
                 if old is not None:
                     backups = child(levels.parent, "CodexMapBackups")
@@ -230,6 +234,7 @@ def install(package, *, game, folder=None, previous=None, sha256=None, check=Fal
                     fresh.rename(dest)
                     placed = True
                     verify(views, dest, expected)
+                    info["gameAccess"] = game_access.check(dest, expected)
                     if backup and files(backup) != old:
                         raise RuntimeError("Could not verify the backup.")
                     info.update(status="updated" if moved else "installed",

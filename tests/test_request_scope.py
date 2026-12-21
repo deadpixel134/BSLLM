@@ -4,6 +4,7 @@ import hashlib
 import importlib
 import io
 import json
+from example_review import judge
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -25,6 +26,12 @@ def source(key):
     return dict(kind="audio", audio=f"music-{key}.ogg", video=None, zip=f"{key}.zip")
 
 
+def scene(take="A"):
+    return dict(lyrics=dict(mode="instrumental", reason="Only a drum and bass line"),
+                development=f"The pulse stays with the drum in take {take}.",
+                scenes=[dict(beat=0, sound="First drum", change="Side lights come on", target="light:2")])
+
+
 def build(path, labels=("Expert+", "Expert++", "Tech"), *, version=2, notes=50, edit=None):
     files = {"cover.png": b"cover", "song.ogg": b"music"}
     diffs = []
@@ -38,7 +45,7 @@ def build(path, labels=("Expert+", "Expert++", "Tech"), *, version=2, notes=50, 
             diffs.append(dict(difficulty=slot, beatmapDataFilename=filename, characteristic="Standard",
                               lightshowDataFilename="lights.dat", customData={"difficultyLabel": label}))
         chart = dict(version="3.3.0", colorNotes=[dict(b=n / 4, x=(n + index) % 4, y=0, c=n % 2, d=1)
-                                                 for n in range(notes)], bombNotes=[{"b": 3}])
+                                                 for n in range(notes)], bombNotes=[{"b": 3}], basicBeatmapEvents=[dict(b=0, et=2, i=1)])
         files[filename] = json.dumps(chart).encode()
     if version == 2:
         info = dict(_version="2.1.0", _songFilename="song.ogg", _coverImageFilename="cover.png",
@@ -92,7 +99,7 @@ class Fixture:
         self.cli("--init", "--unattended")
         rows = json.loads(self.review.read_text(encoding="utf-8"))
         for row in rows.values():
-            row.update(decision="na", reason="Only music", stage="Pulse with drums")
+            row.update(**scene(row["source"]), decision="na", reason="Only music", stage="Pulse with drums")
         save(self.review, rows)
         return rows
 
@@ -172,6 +179,7 @@ class Workflow(Fixture):
         self.assertIsNone(self.sr.for_install(path, False, existing_map=True))
         self.start()
         build(self.root / "7.zip")
+        judge(self)
         self.cli("--final")
         with self.assertRaises(ValueError):
             self.sr.for_install(path, True)
@@ -195,9 +203,10 @@ class Workflow(Fixture):
         self.cli("--init", "--unattended")
         rows = json.loads(self.review.read_text(encoding="utf-8"))
         for key, row in rows.items():
-            row.update(decision="na", reason="Audio only", stage="Color change at chorus")
+            row.update(**scene(row["source"]), decision="na", reason="Audio only", stage="Color change at chorus")
             build(self.root / tracks[key]["zip"])
         save(self.review, rows)
+        judge(self)
         result = self.cli("--final")
         self.assertEqual((result["songs"], result["variantCount"], result["excluded"]), (22, 66, ["14"]))
         build(self.root / "14.zip")
@@ -238,9 +247,9 @@ class Workflow(Fixture):
             self.cli("--init")
             self.cli("--fetch", ok=False)
             rows = json.loads(self.review.read_text(encoding="utf-8"))
-            rows["1"].update(decision="defer", reason="No playback", blocker="Downloads forbidden",
+            rows["1"].update(**scene("1"), decision="defer", reason="No playback", blocker="Downloads forbidden",
                              stage="Keep drum accents", fallback="Lights only")
-            rows["7"].update(decision="na", reason="Audio", stage="Light changes")
+            rows["7"].update(**scene("7"), decision="na", reason="Audio", stage="Light changes")
             save(self.review, rows)
             self.assertEqual(self.cli()["mode"], "unattended")
             acquire.assert_not_called()
@@ -266,6 +275,7 @@ class Workflow(Fixture):
         path = self.root / "1.zip"
         build(self.root / "7.zip", version=4)
         build(path)
+        judge(self)
         self.assertEqual(self.cli("--final")["variantCount"], 6)
         build(path, labels=("Tech", "Expert++"))
         self.cli("--final", ok=False)
@@ -302,6 +312,7 @@ class Workflow(Fixture):
             build(delivery / name)
         self.cli("--final", ok=False)
         self.cli("--final", "--packages", self.root, ok=False)
+        judge(self, packages=delivery)
         self.assertEqual(self.cli("--final", "--packages", delivery)["variantCount"], 6)
         self.assertEqual(self.sr.for_install(delivery / "1.zip", False,
                                              chart_review=self.root)["decision"], "chart")
@@ -315,6 +326,7 @@ class Workflow(Fixture):
                                                      njs=16, sha256=digest(files["chart-1.dat"]))}
         with patch.object(self.sr.chart_checks, "audio_duration", return_value=10):
             save(self.review, rows)
+            judge(self)
             self.assertEqual(self.cli("--final")["variantCount"], 6)
             old = rows["1"]["ratings"]["Expert++"]
             for change in [dict(estimate=[6.2, 7.5]), dict(estimate=[10.1, 11]), dict(estimate=None),
@@ -397,9 +409,9 @@ class Workflow(Fixture):
             rows = json.loads(self.review.read_text(encoding="utf-8"))
             self.assertTrue(rows["1"]["unattended"])
             self.assertEqual(rows["1"]["media"], [receipt])
-            rows["1"].update(decision="use", reason="Sync", stage="Cinema and light", comparison="Color cue",
+            rows["1"].update(**scene("1"), decision="use", reason="Sync", stage="Cinema and light", comparison="Color cue",
                              fallback="Lights", offsetMs=0, sync=[[0, 0], [1, 1], [2, 2]])
-            rows["7"].update(decision="na", reason="Only music", stage="Pulse")
+            rows["7"].update(**scene("7"), decision="na", reason="Only music", stage="Pulse")
             save(self.review, rows)
             self.cli(ok=False)
             obs = rows["1"]["observations"][0]
@@ -416,6 +428,7 @@ class Workflow(Fixture):
             add_video(b"wrong clip")
             self.cli("--final", ok=False)
             add_video(raw)
+            judge(self)
             self.cli("--final")
             rows["1"]["media"][0]["duration"] = 90
             save(self.review, rows)
@@ -454,6 +467,7 @@ class Workflow(Fixture):
             build(self.root / "1.zip", edit=edit)
             self.cli("--final", ok=False)
         build(self.root / "1.zip")
+        judge(self)
         self.cli("--final")
 
     def test_banned_remote_and_supplied_local_for_chart_only(self):
@@ -499,6 +513,7 @@ class Workflow(Fixture):
             self.cli("--final", ok=False)
             rows["1"]["approvedGaps"]["Expert++"]["basis"] = "Fixture explicitly kept this difference"
             save(self.review, rows)
+            judge(self)
             result = self.cli("--final")
             chart = result["variants"]["1"][1]
             self.assertEqual(chart["forecast"]["average"]["gap"], 0.1)
@@ -508,10 +523,12 @@ class Workflow(Fixture):
             build(path, notes=56)
             self.cli("--final", ok=False)
             build(path, notes=54)
+            judge(self)
             self.assertNotIn("approvedGap", self.cli("--final")["variants"]["1"][1])
             self.intent["forecasts"]["1"]["Expert++"]["peak"] = [8, 8]
             save(self.scope, self.intent)
             build(path, notes=50, edit=lambda info, d, f: info.update(_beatsPerMinute=120))
+            judge(self)
             result = self.cli("--final")
             self.assertEqual(result["variants"]["1"][1]["peakNps"], 8)
             self.assertEqual(result["variants"]["1"][1]["peakStartSeconds"], 0)

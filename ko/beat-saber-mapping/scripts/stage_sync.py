@@ -5,17 +5,21 @@ from __future__ import annotations
 import argparse
 from math import floor
 import json
-import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import numpy as np
 from scipy import fft, ndimage, signal
 
 
+if __package__:
+    from .stage_media import binary
+else:
+    from stage_media import binary
+
+
 def media(path, args):
-    exe = os.getenv("FFMPEG") or shutil.which("ffmpeg") or "ffmpeg"
+    exe = binary("ffmpeg") or "ffmpeg"
     return subprocess.run([exe, "-nostdin", "-v","error","-protocol_whitelist","file,pipe",
                            "-threads","2","-i","pipe:0" if isinstance(path,bytes) else str(path),*args,"pipe:1"],check=True,
                           input=path if isinstance(path,bytes) else None,

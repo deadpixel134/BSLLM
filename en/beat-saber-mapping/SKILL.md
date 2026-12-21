@@ -9,9 +9,11 @@ A player should be able to hear why a hand moves and anticipate where it will go
 
 ## Start from the request
 
+Even for one song from a single link, [assign separate chart and stage agents](references/handoffs.md) for a combined build. The lead shares source analysis, integrates and verifies. Save progress per song before delegating and resume from those records.
+
 Record the original IDs, exclusions, versions, edit scope, delegated choices and delivery. A review or concept ends at the requested analysis. Keep a trial separate from a full build. For volume alone go straight to [audio comparison](references/audio-levels.md) and [delivery](references/install.md), preserving the charts, timing, stage, cover and game settings. For a local correction inspect the affected passage and its neighbors.
 
-For a new stage or major redesign start the [per-song review](references/stage-review.md) **before listening**. In the dedicated ZIP folder `DIR` capture `request-scope.json` from the original request and prepare `stage-sources.json` from the actual source assignments. For new charts alone set `"task":"chart"`, keep materials separate and skip stage decisions.
+For a new stage or major redesign start the [per-song review](references/stage-review.md) **before listening**. In the dedicated ZIP folder `DIR` capture `request-scope.json` from the original request and prepare `stage-sources.json` from the actual source assignments. For stage-only work set `"task":"stage-only"`. For new charts alone set `"task":"chart"`, keep materials separate and skip stage decisions.
 
 - **Unattended** runs use `python -B scripts/stage_review.py DIR --init --unattended` to fetch every assigned video with sound or reuse verified files. Keep failed songs open, continue other analysis, fix the cause and retry with `--fetch`.
 - For interactive work or an explicit ban on downloads, use `--init` alone. Respect download decisions. Installing tools, bundling footage and publication need separate authorization. Reconcile changed inputs with `--refresh` before reusing decisions.
@@ -38,6 +40,6 @@ Use [one gain across the track](references/audio-levels.md) for new audio or a r
 
 Separate [required limits from forecast gaps](references/checks.md#required-limits-and-forecasts). At an unrounded forecast gap of 10% or more, hold the affected chart for the required decision and continue other work. Reuse an existing decision on the same gap. Follow the [verification checklist](references/checks.md). The bundled [tool guide](references/stage-tools.md) lists optional dependencies. Inspect each command's `--help`. Numerical flags indicate passages to investigate. Real comfort and visibility require player feedback.
 
-For new stages and major redesigns, finish the [stage review](references/stage-review.md) with `python -B scripts/stage_review.py DIR --final` on the actual ZIPs, even for files-only delivery. For a chart-only review add `--packages ZIP_DIR`. Reconcile the original IDs and requested variants. Use `--stage-review` for new stages, `--chart-review DIR` for separate chart materials or `--existing-map` only for imports and limited edits without review records.
+For full builds, new charts and new stages, the lead [reviews the result against the music](references/quality.md) before finishing the [stage review](references/stage-review.md) with `python -B scripts/stage_review.py DIR --final` on the actual ZIPs, even for files-only delivery. For a chart-only review add `--packages ZIP_DIR`. Reconcile the original IDs and requested variants. Use `--stage-review` for new stages, `--chart-review DIR` for separate chart materials or `--existing-map` only for imports and limited edits without review records.
 
 For a complete playable build, follow [verified installation](references/install.md) on a known Windows target when local delivery is in scope. Preserve existing maps and edits. An online upload or publication requires separate authorization. Report files, hashes, actual tests and remaining uncertainty.
