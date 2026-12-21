@@ -11,7 +11,7 @@
 
 For unattended work, reconcile every assigned reference, including alternative edits, with verified video and audio. Report any failed source by song ID. Continue reviewing accessible songs and retry with `python -B scripts/stage_review.py DIR --fetch`. Keep affected songs incomplete until verified. Plan checks, final checks and installation never download media.
 
-For new stages and major redesigns, keep the [stage review](stage-review.md) files beside the ZIPs and outside the archives. Run `python -B scripts/stage_review.py DIR --final` before delivery, including ZIP-only requests. For a separate chart-only review use `--final --packages ZIP_DIR`. Resolve missing or pending entries and any mismatch between the plan and the packaged Cinema settings. Check playback, synchronization and the fallback in game when possible. Report which checks you ran.
+For new charts and stages [review the merged build](quality.md). For new stages and major redesigns, keep the [stage review](stage-review.md) files beside the ZIPs and outside the archives. Run `python -B scripts/stage_review.py DIR --final` before delivery, including ZIP-only requests. For a separate chart-only review use `--final --packages ZIP_DIR`. Resolve missing or pending entries and any mismatch between the plan and the packaged Cinema settings. Check playback, synchronization and the fallback in game when possible. Report which checks you ran.
 
 Group the results by `use`, `reference`, `skip`, `na` and `defer`. Give counts, song IDs and reasons. For each deferral, name the blocker and fallback. Honor explicit playback requests. Otherwise a fully reviewed batch can omit Cinema entirely.
 

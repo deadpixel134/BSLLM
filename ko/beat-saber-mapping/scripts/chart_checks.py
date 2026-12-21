@@ -69,7 +69,7 @@ def pattern_id(chart):
     return fingerprint({k: chart[k] for k in objects if chart.get(k)})
 
 
-def playable_beats(data, name):
+def playable_notes(data, name):
     legacy = str(data.get("_version", "")).startswith("2.")
     modern = str(data.get("version", "")).startswith("4.")
     require(legacy or modern or str(data.get("version", "")).startswith("3."),
@@ -98,7 +98,11 @@ def playable_beats(data, name):
         require(isinstance(extra, dict), f"{name}: invalid note data")
         if not any(x.get("_fake") or x.get("fake") or x.get("_interactable") is False
                    or x.get("interactable") is False for x in (custom, extra)):
-            yield beat
+            yield beat, color, detail
+
+
+def playable_beats(data, name):
+    return (b for b, _, _ in playable_notes(data, name))
 
 
 def playable_count(data, name):
@@ -151,8 +155,8 @@ def requirements(label, spec, average, estimate):
     return limits
 
 
-def peak_window(beats, chart, info, timing):
-    """Count the densest half-open five seconds on the actual timeline."""
+def beat_times(beats, chart, info, timing):
+    """Resolve sorted beat positions on the recording clock, including variable tempo."""
     if timing and timing.get("bpmData"):
         frequency = timing.get("songFrequency")
         regions = timing["bpmData"]
@@ -177,6 +181,11 @@ def peak_window(beats, chart, info, timing):
         clock = Clock(bpm, chart.get("bpmEvents", []))
         offset = info.get("_songTimeOffset", 0)
         times = [clock.second(b) + offset for b in sorted(beats)]
+    return times
+
+
+def peak_window(beats, chart, info, timing):
+    times = beat_times(beats, chart, info, timing)
     start = count = left = 0
     for right, t in enumerate(times):
         while t - times[left] >= 5 - 1e-9:

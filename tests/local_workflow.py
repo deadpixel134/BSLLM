@@ -1,15 +1,17 @@
-"""Optional integration test. Uses FFmpeg, ffprobe and yt-dlp on synthetic localhost media."""
+"""Optional integration test. Uses FFmpeg, ffprobe, NumPy, SciPy and yt-dlp on synthetic localhost media."""
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import importlib
 import json
+from example_review import judge
 import os
 import subprocess
+import sys
 import threading
 import unittest
 from unittest.mock import patch
 
-from test_request_scope import Fixture, build, digest, save
+from test_request_scope import Fixture, build, digest, save, scene
 
 
 class Pipeline(Fixture):
@@ -19,6 +21,16 @@ class Pipeline(Fixture):
         seen = []
 
         class Handler(SimpleHTTPRequestHandler):
+            # Let the downloader close its own persistent loopback connection after a probe.
+            protocol_version = "HTTP/1.1"
+
+            def handle(self):
+                try:
+                    super().handle()
+                except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError):
+                    # An abandoned probe may close during the next read on Windows.
+                    self.close_connection = True
+
             def log_message(self, *args):
                 pass
 
@@ -80,7 +92,7 @@ class Pipeline(Fixture):
         self.cli(ok=False)
         rows = json.loads(self.review.read_text(encoding="utf8"))
         for key, row in rows.items():
-            row.update(decision="reference", stage="Side lights follow the bass",
+            row.update(**scene(key), decision="reference", stage="Side lights follow the bass",
                        comparison="Preserve the color cue without a central screen", reason="Edited video")
             for note, receipt in zip(row["observations"], row["media"], strict=True):
                 note.update(at=1, mapAt=1, edit="different", scene="Test bars move during the sustained tone")
@@ -103,6 +115,19 @@ class Pipeline(Fixture):
                                                 sha256=digest(files["chart-1.dat"]), njs=16)}
         save(self.review, rows)
         self.assertEqual(self.cli()["counts"]["use"], 1)
+        judge(self)
+        target = self.work / "two-views"
+        cmd = [sys.executable, "-B", self.scripts / "stage_compare.py", served / "song.ogg",
+               served / "primary.mp4", served / "lyric.mp4", target, "--seconds", "1", "2",
+               "--offset-a", "0", "--offset-b", "0.25"]
+        subprocess.run(cmd, check=True, capture_output=True, timeout=45)
+        proof = json.loads((target/"times.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(proof["frames"]), 4)
+        self.assertEqual(proof["frames"][2]["video"], 1.25)
+        self.assertIn("001-B.png", (target/"index.html").read_text(encoding="utf-8"))
+        result = subprocess.run(cmd, capture_output=True, timeout=45)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"new comparison folder", result.stderr)
         final = self.cli("--final")
         self.assertEqual(final["variantCount"], 6)
         self.assertEqual(final["variants"]["1"][1]["averageNps"], 5)

@@ -90,6 +90,30 @@ Stop at observations for chart-only work. If downloads are prohibited, describe 
 
 For `use` record at least the start, middle and end in `sync` as pairs of map and video seconds for the primary video. For `[[2,0],[32,30],[62,60]]` use `offsetMs` of `-2000`. The checker flags any sync pair or the primary observation more than 100 ms from the offset. Inspect [intermediate transitions](stage-tools.md#align-the-source-and-check-the-exported-stage). Do not force a constant offset across different edits. For an aligned `excerpt` use `coverage` to document its boundaries and the remaining music.
 
+### Link the phrase to the finished scene
+
+Add the following to each stage row. For a vocal passage compare a short, confirmed line interacting with a prop against the same passage without lettering. Check the wording, delivery and reading time on this recording. Small subtitles in a video can still warrant original typography. Avoid defaulting to continuous subtitles or highlighting isolated words.
+
+```json
+{
+  "lyrics":{"mode":"stage","reason":"The singer changes on the answer.","beat":32,
+            "withWords":"The sign spells the question.","withoutWords":"The frame alone obscures the handoff."},
+  "development":"A line rests on the sign. On the answer its last stroke becomes a door handle.",
+  "scenes":[
+    {"beat":32,"sound":"Held vowel at the end of the call","change":"The frame settles around a readable line","target":"track:frame","words":"track:call"},
+    {"beat":96,"sound":"Chorus answering the call","change":"The door opens into the space behind the words","target":"track:door","words":"track:answer"}
+  ]
+}
+```
+
+- Choose `lyrics.mode` from original lettering `stage`, lyrics in playback `video`, vocals with a deliberate `omit`, `instrumental` or `uncertain`. Explain the listening evidence and choice in `reason`. Except for instrumental music, compare words and props (`withWords`) with a text-free treatment (`withoutWords`) at a real cue `beat`. When showing words, choose a cue that displays them. Avoid guessing words.
+- Order representative `scenes` by map beat. Compare the first appearance with the return. Describe the changed role or intentional continuity in `development`. Follow real bars across tempo shifts. Differences in bar length after conversion to a constant BPM can split a continuous scene by mistake.
+- Bind `target` to an active `track:name`, `asset:path`, basic event `light:typeNumber`, event box `group:groupNumber` or `cinema`. Bind `words` in lettering cues to their own track, asset or `cinema`. Pick a beat inside the event or the exact start of a lighting event. Omit this review for chart-only work.
+- Run [the outline check](../scripts/scene_review.py) separately with `python -B scripts/scene_review.py MAP.zip`. It compares positions and angles of strokes ending together, including changes of color, scale and horizontal reflection. Compare flagged entrances, returns and dense passages at original speed. Revise unexplained repetition. For remaining candidates record `repetition` with the final ZIP `sha256` and a `comparison` of timed sounds, roles and inspection limits. A match need not be a flaw.
+- `--final` checks the named event evidence in each variant. A track binding or Cinema configuration cannot establish legibility. Inspect sustained images, shaders, sung words and [reading time](stage-readability.md) with the music. Report what was actually checked.
+
+### Verify delivery
+
 1. Before building, run `python -B scripts/stage_review.py DIR`. Resolve missing, duplicate, stale or unanswered entries.
-2. Run `python -B scripts/stage_review.py DIR --final` even for ZIP-only delivery. For chart-only work add `--packages ZIP_DIR`. Keep all request, review and backup files outside the archives. Only `use` adds a root [cinema-video.json](https://github.com/Kevga/BeatSaberCinema#basic-settings) with the chosen `videoID` or `videoUrl` and `offset` in ms. For authorized local-only video match `videoFile` to the included file. Keep footage out of public uploads.
+2. [Review the build and alternative](quality.md), then run `python -B scripts/stage_review.py DIR --final` even for ZIP-only delivery. For chart-only work add `--packages ZIP_DIR`. Keep all request, review and backup files outside the archives. Only `use` adds a root [cinema-video.json](https://github.com/Kevga/BeatSaberCinema#basic-settings) with the chosen `videoID` or `videoUrl` and `offset` in ms. For authorized local-only video match `videoFile` to the included file. Keep footage out of public uploads.
 3. [Install](install.md) only when in scope. Reconcile original, excluded, completed and pending IDs and variant counts. Report reasons, unresolved checks and alternatives. File checks cannot certify viewing, artistic decisions or in-game playback.

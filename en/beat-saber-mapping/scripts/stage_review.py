@@ -9,11 +9,14 @@ from tempfile import NamedTemporaryFile
 from zipfile import BadZipFile, ZipFile
 
 if __package__:
-    from . import chart_checks, request_scope as request, stage_media
+    from . import chart_checks, pattern_review, quality_review, request_scope as request, scene_review, stage_media
     from .request_scope import REVIEW, SCOPE, SOURCES, filename, filled, fingerprint, parse, read, require
 else:
     import chart_checks
+    import pattern_review
+    import quality_review
     import request_scope as request
+    import scene_review
     import stage_media
     from request_scope import REVIEW, SCOPE, SOURCES, filename, filled, fingerprint, parse, read, require
 
@@ -74,7 +77,8 @@ def initialize(folder, flag, refresh):
         audio = stage_media.key(source["audio"])
         row = dict(source=stamps[key], unattended=automatic, recording=audio)
         if scope.get("task") != "chart":
-            row.update(decision="pending", stage="", reason="")
+            row.update(decision="pending", stage="", reason="", lyrics={"mode": "", "reason": ""},
+                       scenes=[], development="")
         footage = request.available(scope, source)
         if footage:
             row["observations"] = stage_media.observations(footage)
@@ -117,7 +121,8 @@ def fetch(folder, *, local_only=False):
                 replaced |= "media" in row
                 row["observations"] = stage_media.observations(source, media, row.get("observations") or [])
                 if scope.get("task") != "chart":
-                    row["decision"] = "pending"
+                    row.update(decision="pending", lyrics={"mode": "", "reason": ""}, scenes=[], development="")
+                    row.pop("repetition", None)
             row["media"] = media
             acquired[key] = [item["path"] for item in media]
         except (OSError, ValueError) as err:
@@ -182,6 +187,7 @@ def check_row(folder, source, row, stamp, scope):
     if footage and (choice != "defer" or automatic):
         primary, duration = observe(footage, row, automatic)
         require(filled(row.get("comparison")), "Compare playback and a stage without video for the same cue")
+    scene_review.plan(row)
     if choice != "use":
         return choice
     require(primary["edit"] != "different", "Resolve edit differences before selecting playback")
@@ -240,7 +246,7 @@ def check_cinema(archive, files, info, source, row):
     require(type(offset) is int and offset == row["offsetMs"], "Cinema offset differs from offsetMs")
 
 
-def check_package(folder, source, row, scope, song):
+def check_package(folder, source, row, scope, song, *, materials=None, draft=False):
     path = folder / source["zip"]
     require(path.is_file() and not path.is_symlink(), f"Missing regular ZIP {path.name}")
     with ZipFile(path) as archive:
@@ -248,7 +254,46 @@ def check_package(folder, source, row, scope, song):
         info = parse(archive.read(files["info.dat"]), "Info.dat")
         if scope.get("task") != "chart":
             check_cinema(archive, files, info, source, row)
-        return chart_checks.verify(archive, files, info, scope, row, song)
+        records = chart_checks.verify(archive, files, info, scope, row, song)
+        if scope.get("task") != "chart":
+            findings = (scene_review.examine(archive, files, info, row) if draft else
+                        scene_review.verify(path, archive, files, info, row))
+            for rec in records:
+                rec["sceneCues"] = len(row["scenes"])
+                rec["repeatCandidates"] = findings[rec["file"]]
+        patterns, attacks = pattern_review.inspect(archive, files, info)
+        result = quality_review.assess(materials or folder, path, song, scope, row, records, attacks, draft=draft)
+        if draft:
+            return dict(**result, variants=records, movement=patterns)
+        for rec in records:
+            rec["reviewSHA256"] = result
+        return records
+
+
+def inspect_song(folder, song, packages=None):
+    scope, active, stamps = request.roster(folder)
+    require(song in active, "Unknown song or excluded ID")
+    require((scope.get("task") == "chart") == (packages is not None),
+            "Only chart-only builds use --packages")
+    if packages is not None:
+        require(packages.is_dir() and not folder.samefile(packages), "Keep chart-only ZIPs separate")
+    row = read(folder, REVIEW)[song]
+    check_row(folder, active[song], row, stamps[song], scope)
+    return check_package(packages or folder, active[song], row, scope, song, materials=folder, draft=True)
+
+
+def compare_folders(folders):
+    group = []
+    for directory in folders:
+        scope, active, _ = request.roster(directory)
+        require(scope.get("task") != "chart", "Use --compare on stage work")
+        check(directory, final=True)
+        rows = read(directory, REVIEW)
+        for k, src in active.items():
+            place = quality_review.directory(directory, src["zip"])
+            group.append((str(directory) + "/" + k, src["audio"], rows[k], read(place, "review.json")))
+    quality_review.compare(group)
+    return dict(folders=len(folders), songs=len(group))
 
 
 def check(folder, *, final=False, package=None, packages=None):
@@ -264,14 +309,17 @@ def check(folder, *, final=False, package=None, packages=None):
     rows = read(folder, REVIEW)
     errors = [f"{k}: unexpected review" for k in rows if k not in active]
     decisions = {choice: [] for choice in (("chart",) if charts else OUTCOMES)}
-    variants = {}
+    variants, comparisons = {}, []
     for key, source in active.items():
         try:
             require(key in rows, "Missing decision")
             row = rows[key]
             decision = check_row(folder, source, row, stamps[key], scope)
             if final:
-                variants[key] = check_package(destination, source, row, scope, key)
+                variants[key] = check_package(destination, source, row, scope, key, materials=folder)
+            if not charts:
+                proof = quality_review.directory(folder, source["zip"])
+                comparisons.append((key, source["audio"], row, read(proof, "review.json") if final else None))
             decisions[decision].append(key)
         except (OSError, ValueError, BadZipFile, RuntimeError, OverflowError, TypeError, KeyError) as err:
             errors.append(f"{key} ({source['zip']}): {err}")
@@ -281,6 +329,7 @@ def check(folder, *, final=False, package=None, packages=None):
             if path.suffix.lower() == ".zip" and path.name.casefold() not in planned:
                 errors.append(f"Unlisted ZIP {path.name}")
     require(not errors, "\n".join(errors))
+    quality_review.compare(comparisons)
     if package is not None:
         match = next((k for k, src in active.items() if (destination / src["zip"]).samefile(package)), None)
         require(match is not None, "Package missing from source list")
@@ -315,6 +364,8 @@ def main():
     modes.add_argument("--capture", type=Path, help="Record a numbered TSV or Markdown source list once")
     modes.add_argument("--init", action="store_true", help="Check the request and create a pending review")
     modes.add_argument("--refresh", action="store_true", help="Back up an old review and reconcile changed inputs")
+    modes.add_argument("--inspect", metavar="SONG", help="Check a merged song and print a private review draft")
+    modes.add_argument("--compare", type=Path, nargs="+", help="Also compare completed stage folders")
     modes.add_argument("--final", action="store_true", help="Compare every ZIP, chart and decision")
     modes.add_argument("--fetch", action="store_true", help="Retry acquisition in an unattended batch")
     parser.add_argument("--unattended", action="store_true", help="Fetch all assigned footage at init or refresh")
@@ -322,15 +373,15 @@ def main():
     group = parser.add_argument_group("capture only")
     group.add_argument("--mode", choices=["interactive", "unattended"])
     group.add_argument("--delivery", choices=["install", "zip"])
-    group.add_argument("--task", choices=["chart", "stage"])
+    group.add_argument("--task", choices=["chart", "stage", "stage-only"])
     group.add_argument("--exclude", nargs="+")
     group.add_argument("--variants", nargs="+")
     group.add_argument("--forbid-downloads", action="store_true")
     args = parser.parse_args()
     if args.unattended and not (args.init or args.refresh):
         parser.error("Use --unattended with --init or --refresh. Use --fetch to retry")
-    if args.packages and not args.final:
-        parser.error("Use --packages only with --final for chart-only work")
+    if args.packages and not (args.final or args.inspect):
+        parser.error("Use --packages with --inspect or --final for chart-only work")
     if not args.capture and any((args.mode, args.delivery, args.task, args.exclude, args.variants,
                                  args.forbid_downloads)):
         parser.error("Use request options with --capture")
@@ -345,10 +396,14 @@ def main():
             result = initialize(args.folder, args.unattended, args.refresh)
         elif args.fetch:
             result = fetch(args.folder)
+        elif args.inspect:
+            result = inspect_song(args.folder, args.inspect, args.packages)
+        elif args.compare:
+            result = compare_folders([args.folder, *args.compare])
         else:
             result = check(args.folder, final=args.final, packages=args.packages)
         print(json.dumps(result, indent=2, ensure_ascii=False))
-    except (OSError, ValueError, OverflowError) as error:
+    except (OSError, ValueError, OverflowError, KeyError, TypeError, BadZipFile) as error:
         parser.error(str(error))
 
 
