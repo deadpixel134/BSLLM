@@ -10,7 +10,7 @@
 
 ## 내보내기와 검사
 
-스킬 폴더에서 [map_loudness.py](../scripts/map_loudness.py)를 실행해. `ebur128` 트루 피크 측정과 `libvorbis`를 지원하는 FFmpeg가 필요해. 경로는 `--ffmpeg`로 지정할 수 있어. 아래 경로는 실제 파일로 바꿔. 새 출력 폴더를 먼저 준비해.
+스킬 폴더에서 [map_loudness.py](../scripts/map_loudness.py)를 실행해. `ebur128` 트루 피크 측정과 `libvorbis`를 지원하는 FFmpeg가 필요해. 경로는 `--ffmpeg`로 지정할 수 있어. 전후 비교에는 같은 실행 파일을 써. 마지막 샘플 수만 다르면 오디오 시간표와 디코더를 대조한 뒤 실제 차이를 판정해. 아래 경로는 실제 파일로 바꿔. 새 출력 폴더를 먼저 준비해.
 
 ```powershell
 python -B -X utf8 scripts/map_loudness.py "source/master.m4a"

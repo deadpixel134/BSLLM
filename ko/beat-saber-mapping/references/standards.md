@@ -4,6 +4,8 @@
 
 ## 판단 순서
 
+해당 버전의 형식·모드 문서와 대상 서비스의 원문을 과거 사례와 추천보다 우선해. 별점 목표만으로 랭킹 신청을 가정하지 마. 요청한 안무와 필수 규정이 충돌하면 합의한 수동 편집을 유지한 채 차이와 선택지를 알려 줘.
+
 1. **게임에서 읽히는가.** [BSMG 파일 구조](https://bsmg.wiki/mapping/map-format.html)와 [오브젝트 필드](https://bsmg.wiki/mapping/map-format/beatmap.html)를 실제 게임·에디터·모드 버전과 대조해. Info와 난이도, 음원 시간표, 조명 파일의 버전을 각각 읽어. v2·v3·v4의 자료 구조를 구분해. v4의 인덱스와 공유 데이터를 수정할 때는 다른 타격까지 바뀌지 않게 해. 생략된 기본값을 먼저 복원해.
 2. **어디에서 어떤 조건으로 쓸까.** 로컬 플레이, BeatSaver 공개, BeatLeader 또는 ScoreSaber 랭킹은 별도 목표야. 목표와 무관한 랭킹 조건을 일반 맵이나 다른 플랫폼의 의무로 적용하지 마. 모드 동작은 [Heck 오브젝트](https://heck.aeroluna.dev/items/objects/)와 [환경 변경](https://heck.aeroluna.dev/environment/environment/)처럼 해당 모드의 원문을 우선해.
 3. **연주감이 납득되는가.** [BSMG 기본 매핑](https://bsmg.wiki/mapping/basic-mapping.html)과 [중급 매핑](https://bsmg.wiki/mapping/intermediate-mapping.html), [용어집](https://bsmg.wiki/mapping/glossary.html)에서 해당 문제를 확인해. 같은 대상과 버전의 공개 사례·리플레이·초견 피드백으로 검토해. 예전 곡의 처방과 자동화 도구의 경고가 가이드와 어긋나면 근거가 강한 쪽으로 고쳐. 확인되지 않은 추측은 검토 후보로만 남겨.

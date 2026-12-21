@@ -34,7 +34,8 @@ def url(video):
 
 
 def key(video):
-    return hashlib.sha256((url(video) or video).encode("utf-8")).hexdigest()
+    identity = url(video) or os.path.normcase(os.path.normpath(video))
+    return hashlib.sha256(identity.encode("utf-8")).hexdigest()
 
 
 def references(source):
@@ -73,13 +74,16 @@ def inspect(path, video):
     if not probe:
         raise ValueError("Set FFPROBE or put ffprobe on PATH")
     data = json.loads(run([probe, "-v", "error", "-protocol_whitelist", "file,pipe",
-                           "-show_entries", "stream=codec_type,width,height,nb_frames:stream_disposition=attached_pic:format=duration",
+                           "-show_entries", "stream=codec_type,width,height,nb_frames,duration:stream_disposition=attached_pic:format=duration",
                            "-of", "json", "-i", str(path.resolve())], 60))
     streams = data.get("streams", [])
     visual = next((s for s in streams if s.get("codec_type") == "video"
                    and not s.get("disposition", {}).get("attached_pic")
                    and s.get("nb_frames") != "1" and s.get("width") and s.get("height")), None)
-    duration = float(data.get("format", {}).get("duration", 0))
+    length = visual.get("duration") if visual else None
+    if length in (None, "N/A"):
+        length = data.get("format", {}).get("duration", 0)
+    duration = float(length)
     if not visual or not any(s.get("codec_type") == "audio" for s in streams) or not math.isfinite(duration) or duration <= 0:
         raise ValueError("Expected a timed video stream and audio. Check the selected recording")
     with path.open("rb") as stream:
@@ -153,10 +157,44 @@ def verify(source, receipts):
     wanted = references(source)
     if not isinstance(receipts, list) or len(receipts) != len(wanted):
         raise ValueError("Unverified reference video. Run --fetch")
-    for video, item in zip(wanted, receipts):
+    for video, item in zip(wanted, receipts, strict=True):
         if (not isinstance(item, dict) or item.get("source") != key(video)
                 or not isinstance(item.get("path"), str) or not item["path"]
                 or not isinstance(item.get("sha256"), str) or not re.fullmatch("[0-9a-f]{64}", item["sha256"])
                 or not all(type(item.get(n)) in (int, float) and math.isfinite(item[n]) and item[n] > 0
                            for n in ("bytes", "width", "height", "duration"))):
             raise ValueError("Invalid reference video record. Run --fetch")
+
+
+def check_files(folder, source, receipts):
+    """Check the files offline. Never download or execute an external probe here."""
+    verify(source, receipts)
+    for ref, item in zip(references(source), receipts, strict=True):
+        path = Path(item["path"])
+        if not url(ref):
+            assigned = folder / ref
+            if assigned.is_symlink() or assigned.resolve() != path.resolve():
+                raise ValueError("Local reference path changed. Prepare the assigned file again")
+        if not path.is_file() or path.is_symlink() or path.stat().st_size != item["bytes"]:
+            raise ValueError("Missing or changed reference. Run --fetch and review again")
+        with path.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != item["sha256"]:
+                raise ValueError("Reference content changed. Run --fetch and review again")
+
+
+def observations(source, media=None, previous=()):
+    """Keep notes only for the same source and the same acquired file."""
+    known = {(item.get("source"), item.get("sha256")): item for item in previous
+             if isinstance(item, dict) and isinstance(item.get("source"), str)
+             and isinstance(item.get("sha256"), str)}
+    result = []
+    for index, ref in enumerate(references(source)):
+        identity = key(ref)
+        digest = media[index]["sha256"] if media else None
+        entry = dict(source=identity, at=None, mapAt=None, scene="", edit="")
+        if digest:
+            entry["sha256"] = digest
+        entry["duration"] = media[index]["duration"] if digest else None
+        prior = known.get((identity, digest))
+        result.append(prior if prior and prior.get("duration") == entry["duration"] else entry)
+    return result

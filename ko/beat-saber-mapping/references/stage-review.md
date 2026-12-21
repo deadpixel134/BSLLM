@@ -28,46 +28,77 @@
 
 ## 한 곡도 빠뜨리지 않기
 
-실제 무대를 제작할 때 [검사 도구](../scripts/stage_review.py)를 써. 한 곡을 만들 때도 같은 방식이야. 전용 결과 폴더에 원래 요청으로부터 `stage-sources.json`을 먼저 작성해. 곡 번호·개수와 별도 링크를 원문과 대조하고 제외한 곡도 사유를 남겨. 완성된 ZIP에서 목록을 역산하지 마. 아래는 가상 예시야.
+실제 새 무대·전면 개편은 다음 순서로 [검사 도구](../scripts/stage_review.py)를 써. `DIR`은 이 묶음의 전용 ZIP 폴더야. **신규 채보만 만드는 작업** 또는 무대를 그대로 두고 여러 판본을 검증하는 작업은 `task`를 `chart`로 정하고 `DIR`을 ZIP과 분리한 자료 폴더로 써. 무대 판단은 건너뛰어. 설계·시안 검토만 요청받으면 판단과 한계를 설명하고 필요한 범위에서 끝내.
+
+### 1. 원문에서 대상을 고정해
+
+제작 목록과 독립된 `request-scope.json`을 먼저 만들어. 원래 **번호 표**가 있으면 아래 예시처럼 원문 표만 UTF-8로 보존해 [목록 읽기](../scripts/request_scope.py)를 사용해. 열은 번호, 곡명, 자료 순서야. 탭이나 `|`로 구분하고 파일은 한 칸에 하나씩 적어. 상대 경로는 목록 파일이 있는 폴더에서 `DIR` 기준으로 자동 변환돼. 제작 목록에는 변환된 경로를 써. Markdown 링크는 설명 칸의 두 번째 주소까지 읽어. 머리글은 `#`, `번호` 또는 `ID`로 시작해. 출력된 번호·개수와 자료 수를 원문과 대조해.
+
+```text
+python -B scripts/stage_review.py DIR --capture songs.txt --mode unattended --delivery zip --exclude 3 --variants "Expert+" Tech
+```
+
+옵션은 요청에 맞춰 골라. 대화형은 `--mode interactive`, 로컬 설치까지 맡으면 `--delivery install`, 채보 전용은 `--task chart`를 써. 명시적으로 다운로드를 금지할 때만 `--forbid-downloads`를 더해. 제외나 고정 판본이 없으면 해당 옵션을 빼. 자료가 바뀌어도 원문을 덮어쓰지 마.
+
+자유문·단일 링크·혼합 형식은 대화나 합의에서 직접 원 요청 파일을 적어. 제외한 번호도 `items`에 남겨. 같은 URL 중복만 한 번으로 보고, 별도 지정한 판본은 모두 적어. 표를 읽은 뒤에도 원문에서 별도로 지정한 자료와 역할을 추가해. 맵 녹음은 `audio`, 지정 영상 전체는 `videos`에 번호별로 고정해. 한 링크를 녹음과 영상 양쪽으로 쓸 때도 두 곳에 적어. 영상이 없는 것으로 확인한 곡만 빈 배열을 써.
 
 ```json
 {
-  "1": {"audio":"full-mix", "kind":"mv", "video":"short-cut.mp4", "videos":["alternate.mp4"], "zip":"01.zip"},
-  "2": {"audio":"track-b", "kind":"audio", "video":null, "zip":"02.zip"},
-  "3": {"exclude":"사용자가 기존 맵 유지 요청"}
+  "mode": "unattended", "delivery": "zip", "task": "stage",
+  "items": {"1":["short.mp4","full.ogg","alternate.mp4"], "2":["track.ogg"], "3":[]},
+  "exclude":["3"], "audio":{"1":"full.ogg"},
+  "videos":{"1":["short.mp4","alternate.mp4"],"2":[]},
+  "variants":["Expert+","Tech"], "delegated":["stage"]
 }
 ```
 
-- `audio`에 실제 맵 음원을, `video`에 주 영상 URL·YouTube ID(11자)·로컬 파일 경로를 적어. 다른 지정 영상은 `videos` 배열에 빠짐없이 넣어. 상대 경로는 전용 폴더 기준이야. `zip`은 예정 파일명이야. `kind`는 `mv`, `lyrics`, `visualizer`, `live`, `other` 중에서 골라. 종류가 불명확한 영상 링크는 `other`로 받아 확인해. 영상이 없는 음원에만 `audio`와 `"video":null`을 써.
-- **무인 제작**은 청취 전에 `python -B scripts/stage_review.py DIR --init --unattended`로 목록을 만들고 지정 영상을 자동으로 받아. `DIR`은 전용 ZIP 폴더로 바꿔. 폴더와 나란히 생기는 `stage-media`에 원본을 저장해. 영상·음성이 확인된 같은 파일은 재사용해. 지정한 영상과 원래 요청의 링크 수를 대조해. 검색에서 우연히 발견한 자료, 제외한 곡, 다운로드를 금지한 링크는 자동 수집에 넣지 마.
-- 종류를 모르는 링크 한 개가 곡과 영상의 출처라면 `audio`와 `video`에 같은 링크를 넣고 `kind`는 `other`로 시작해. 오디오만 내려왔거나 접근에 실패했다는 이유로 `audio` 전용으로 바꾸지 마. 사용자 지정이나 해당 판본의 원본 정보로 영상 자료가 없음을 확인한 경우에만 근거와 이전 기록을 보존하고 `"kind":"audio", "video":null`로 새 목록을 초기화해. 맵 음원은 별도로 준비해.
-- 실패한 곡은 다른 곡과 구분해 실제 원인부터 확인하고 `python -B scripts/stage_review.py DIR --fetch`로 다시 받아. 새로 확보하거나 파일이 달라진 곡은 다시 검토해. 모든 지정 영상을 확보하기 전에는 그 곡을 완료로 처리할 수 없어.
-- **대화형 제작** 또는 사용자가 다운로드를 금지한 작업은 `python -B scripts/stage_review.py DIR --init`을 써. 이 명령은 파일을 받지 않아. 같은 곡의 직접 재생을 사용자가 명시한 경우에만 `"required":true`를 넣어. 이 설정은 맵에서 영상을 사용할지에만 적용돼.
-- 생성된 `stage-review.json`에서 `source`, `unattended`, `media`는 도구가 기록한 대로 유지해. 입력 목록을 바꾸면 이전 기록을 따로 보존하고 새 목록에서 다시 시작해. 무인 작업에서 파일이 없거나 '다운로드 미승인'이라는 이유로 `defer`를 쓰지 마.
-- 모든 행에 `stage`(보여 줄 장면과 모드별 역할), `reason`(선택 근거), `decision`을 적어. 영상을 확인한 세 가지 결정과 무인 작업의 기술적 검증 보류에는 `at`(영상 시각, 초), `scene`(관찰 출처와 대응하는 소리·시각·장면), `edit`(`same`, `different`, `excerpt`), `comparison`(같은 구간에서 영상 재생과 다른 안의 장단점)도 필요해.
+- `mode`는 작업 방식, `delegated`는 추천을 맡긴 항목이야. 직접 재생을 명시적으로 요구한 곡만 `playback` 번호 배열에 넣고 제작 목록에 `required: true`를 표시해. 다운로드 허용과 재생 지시는 별개야. 다운로드 금지는 `"downloads":"forbid"`야.
+- `variants`는 모든 곡에 요청된 최종 표시명 집합이야. 보존할 판본을 포함해. 표시명이 겹치면 `Standard/Expert+`처럼 특성을 붙여. 판본과 필수 수치가 곡마다 다르면 원래 번호가 유지되는 묶음으로 나누고 원 요청 전체와 다시 대조해. 사용자 수치만 [필수 조건](checks.md#필수-조건과-예상치)으로 넣어. 자동 생성된 목록을 완성본에 맞춰 줄이지 마.
 
-| 결정 | 기록할 내용 |
+### 2. 실제 음원과 영상을 구분해
+
+`stage-sources.json`에 같은 번호별로 출처와 ZIP을 적어. 아래는 위 예시와 짝이야.
+
+```json
+{
+  "1":{"audio":"full.ogg","kind":"mv","video":"short.mp4","videos":["alternate.mp4"],"zip":"01.zip"},
+  "2":{"audio":"track.ogg","kind":"audio","video":null,"zip":"02.zip"},
+  "3":{"exclude":"기존 맵 유지 요청"}
+}
+```
+
+`video`는 주 영상 URL, YouTube ID 또는 파일 경로야. 상대 경로는 `DIR` 기준이야. 추가 지정은 `videos`에 넣어. 종류는 `mv`, `lyrics`, `visualizer`, `live`, `other` 중에서 골라. 영상 유무가 미정인 단일 링크는 `other`로 시작해 `audio`와 `video`에 함께 적어. 영상이 없는 음원으로 확인했을 때만 `audio` 유형과 `null`을 써. 파일을 못 받은 사정은 음원 전용의 근거가 될 수 없어.
+
+**청취 전** 아래에서 해당하는 명령 하나를 실행해. 이 단계는 원 요청과 곡·영상·제외·실행 모드가 다르면 멈춰.
+
+- 무인 제작은 `python -B scripts/stage_review.py DIR --init --unattended`로 지정된 모든 영상을 소리와 함께 받아. 저장한 같은 영상과 첨부 파일은 검증 후 재사용해. 새 다운로드는 `DIR`과 나란히 생기는 `stage-media`에 보관해.
+- 대화형 또는 명시적 다운로드 금지는 `python -B scripts/stage_review.py DIR --init`을 써. 네트워크에 접속하지 않아. 무인에서 금지한 경우에도 제공된 로컬 영상은 소리와 함께 자동 검사해. 대화형에서 결정이 열려 있으면 [자료 준비](arrangement.md)를 따라.
+- 한 곡이라도 실패하면 해당 번호와 실제 원인을 남기고 나머지 곡의 분석을 계속해. 다운로드 실패를 해결하고 `python -B scripts/stage_review.py DIR --fetch`로 재시도해. 실패를 보류 사유로 바꿔서 완료 처리하지 마.
+- 기존 작업은 재초기화하지 마. 입력 변경이나 이전 형식의 기록은 원 요청부터 확인해 `--init` 대신 `--refresh`를 써. 다운로드가 허용된 무인 작업에만 `--unattended`도 붙여. 이전 기록은 자동 보존돼. 같은 경로의 파일을 교체했다면 무인은 `--fetch`, 다운로드 금지 시에는 `--refresh`만 써.
+
+### 3. 판본별 관찰과 곡별 결정을 나눠
+
+`stage-review.json`의 도구가 적은 `source`, `unattended`, `media`와 관찰별 식별값·해시는 그대로 둬. `observations`는 주 영상부터 `videos` 순서야. 각 영상에서 시각 `at`(초), 대응 음원 시각 `mapAt`(초), 실제 장면과 들리는 소리 `scene`, 편집 관계 `edit`(`same`, `different`, `excerpt`)를 적어. 자동 확보 기록이 없을 때는 실제 영상 길이 `duration`(초)도 적어. 아래 예시는 생성된 **한 관찰에 더할 필드**야.
+
+```json
+{"at":43,"mapAt":45,"scene":"심벌 소리에 맞춰 능선이 주황색으로 바뀐다. 영상은 2절 전에 끝난다.","edit":"different"}
+```
+
+채보 전용은 관찰까지만 해. 명시적 다운로드 금지로 확인할 수 없는 원격 영상은 `blocker`에 밝혀. 제공된 파일은 계속 검토하고 새 무대에서는 해당 곡을 `defer`로 표시해. 새 무대는 곡마다 `stage`에 장면과 모드별 역할, `reason`에 선택 근거, `decision`에 아래 결정을 적어. 관찰한 곡은 `comparison`에 같은 소절의 직접 재생·재해석·영상 없는 구도를 비교해. 판단과 추천을 위임받아도 근거를 생략하지 마.
+
+| 결정 | 필요한 내용 |
 |---|---|
-| `use` 채택 | 직접 재생이 살리는 점과 영상 없는 `fallback`. 아래 동기화 근거를 추가해. |
-| `reference` 참고만 활용 | 본 장면에서 어떤 단서를 다른 효과로 옮겼는지 |
-| `skip` 미채택 | 영상에 기대지 않고 다른 구도가 나은 이유 |
-| `na` 해당 없음 | 영상 자료가 없는 곡의 음악적 근거 |
-| `defer` 검증 보류 | `blocker`와 `fallback`을 적어. 무인 제작에서는 영상 확보와 분석을 마친 뒤 동기화·호환성 같은 미확인 조건에만 써. 직접 재생이 필수면 해결 전까지 완료하지 마. |
-| `pending` 미검토 | 근거를 채울 때까지 제작·완료 검사에서 멈춰. |
+| `use` | 직접 재생이 살리는 것과 영상 없이도 유지될 `fallback`, 아래의 동기화 근거 |
+| `reference` | 어떤 장면의 단서를 다른 효과로 옮겼는지 |
+| `skip` | 독립적인 구도가 나은 이유 |
+| `na` | 영상이 없는 곡의 음악적 근거 |
+| `defer` | 구체적인 `blocker`와 `fallback`. 무인은 확보·관찰 후 기술적 호환 여부만 보류할 수 있어. 직접 재생이 필수라면 해결 전까지 완료할 수 없어. |
+| `pending` | 미검토. 구현·전달 전에 해결해. |
 
-첫 행의 `source` 옆에 추가할 수 있는 예시야.
+`use`는 주 영상과 음원의 시작·중간·끝에서 같은 소리를 찾아 `sync`에 `[[맵 초, 영상 초], ...]`로 적어. `[[2,0],[32,30],[62,60]]`이면 `offsetMs`는 `-2000`이야. 주 영상의 관찰 시각 쌍이나 동기화 지점이 설정과 100ms 넘게 어긋나면 실패해. [시각 대조](stage-tools.md#영상의-시간-맞추기)로 구간 사이의 전환도 확인해. 편집이 다른 영상을 일정 오프셋으로 전곡에 강제하지 마. 일치하는 일부만 쓸 때는 `excerpt`와 `coverage`에 경계와 나머지 구간의 처리를 남겨.
 
-```json
-{
-  "at":43, "scene":"직접 확인한 MV에서 음원 45초 첫 후렴의 심벌에 수평선이 주황색으로 열린다.",
-  "edit":"different", "comparison":"MV는 바로 엔딩으로 넘어가지만 조명은 2절에도 이어갈 수 있다.",
-  "decision":"reference", "stage":"Chroma로 심벌에 맞춰 양옆을 주황색으로 밝힌다.",
-  "reason":"원래의 색 변화와 풀버전의 후렴 반복을 모두 살린다."
-}
-```
+### 4. 실제 결과를 대조해
 
-`use`는 실제 재생할 구간의 시작·중간·끝에서 같은 소리를 찾아 `sync`를 `[[맵 초, 영상 초], ...]`로 남겨. 예를 들어 `[[2,0],[32,30],[62,60]]`이면 `offsetMs`는 `-2000`이야. 검사 도구는 정상 속도에서 영상 초와 맵 초의 차이가 설정과 100ms 넘게 어긋나는 지점을 찾아. 통과해도 [구간 사이와 전환](stage-flow.md)을 직접 확인해. 편집이 다르면 그대로 재생하지 마. 동기화된 일부만 쓸 때는 `excerpt`와 `coverage`에 재생 경계와 나머지 구간의 처리를 적어.
-
-1. 구현 전에 `python -B scripts/stage_review.py "dist"`로 원래 목록과 검토 기록을 대조해. 누락·중복·입력 변경·미검토를 해결해.
-2. 곡별 ZIP만 전용 폴더에 모으고 `python -B scripts/stage_review.py "dist" --final`을 실행해. 파일만 전달해도 같아. 두 검토용 JSON은 ZIP 밖에 둬. `use`만 최상단 `cinema-video.json`에 해당 `videoID` 또는 `videoUrl`과 `offset`(ms)을 넣어. 별도 허용된 로컬 전용 파일은 `videoFile`과 실제 파일명을 맞춰. 공개용 맵에 영상 원본을 넣지 마.
-3. 검사 실패 시 해당 곡을 고치고 다시 확인해. [설치](install.md)할 때 `--stage-review`를 붙여. 원래 목록과 결과의 곡 수를 대조하고, 결정별 곡 번호와 근거, 보류 사유, 실제 확인 범위를 전달해. 검사는 기재 내용과 구성의 일치 여부를 확인해. 직접 감상이나 조합의 적절성, 실제 재생은 별도로 검증해.
+1. 구현 전 `python -B scripts/stage_review.py DIR`을 실행해. 누락·중복·원 요청 변경·미검토를 해결해.
+2. ZIP만 전달해도 `python -B scripts/stage_review.py DIR --final`로 실제 묶음을 확인해. 채보 전용은 `--packages ZIP_DIR`을 더해. 자료·검토·백업은 ZIP 밖에 둬. 직접 재생할 때만 루트에 `cinema-video.json`을 두고 해당 `videoID` 또는 `videoUrl`과 `offset`(ms)을 대조해. 허용된 로컬 전용 `videoFile`이면 ZIP 안의 실제 파일도 확인해. 공개용에는 영상 원본을 넣지 마.
+3. [설치](install.md) 대상만 설치해. 요청·제외·완료·보류 번호와 판본, 결정 근거와 실제 확인 범위를 보고해. 검사는 자료와 기록의 일치를 확인해. 직접 감상, 조합의 적절성, 실기에서의 동작은 별도로 검증해.

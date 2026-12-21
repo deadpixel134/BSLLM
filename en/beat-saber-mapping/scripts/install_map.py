@@ -5,7 +5,6 @@ import hashlib
 import json
 import os
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
@@ -17,8 +16,10 @@ from zipfile import BadZipFile, ZipFile
 
 if __package__:
     from .stage_review import for_install
+    from .chart_checks import map_files
 else:
     from stage_review import for_install
+    from chart_checks import map_files
 
 
 def component(name):
@@ -55,13 +56,8 @@ def files(folder):
 def inspect_zip(z):
     """Read every member, including optional Cinema and Vivify assets."""
     names, hashes = {}, {}
-    for item in z.infolist():
+    for key, item in map_files(z).items():
         name = component(item.orig_filename)
-        key = name.casefold()
-        if Path(name).suffix.lower() in {".exe", ".dll", ".bat", ".cmd", ".ps1", ".lnk", ".zip"}:
-            raise ValueError(f"Tool or nested archive found in map package. {name}")
-        if key in names or stat.S_ISLNK(item.external_attr >> 16) or not item.file_size:
-            raise ValueError(f"Duplicate, linked or empty file. {name}")
         names[key] = name
         with z.open(item) as stream:
             hashes[name] = digest(stream)
@@ -155,7 +151,8 @@ def verify(views, dest, expected):
             raise RuntimeError(f"Installation path or SHA-256 mismatch. {actual}")
 
 
-def install(package, *, game, folder=None, previous=None, sha256=None, check=False, stage_review=False):
+def install(package, *, game, folder=None, previous=None, sha256=None, check=False,
+            stage_review=False, existing_map=False, chart_review=None):
     levels, views = library(game)
     package = package.resolve(strict=True)
     if package.is_relative_to(levels) or package.suffix.lower() != ".zip":
@@ -179,7 +176,8 @@ def install(package, *, game, folder=None, previous=None, sha256=None, check=Fal
             info = {"format": "beat-saber-mapping/1", "zipSHA256": checksum,
                     "folder": str(dest), "visibleVia": [str(v / name) for v in views],
                     "files": expected, "backup": record.get("backup")}
-            review = for_install(package, stage_review)
+            options = dict(existing_map=existing_map, chart_review=chart_review)
+            review = for_install(package, stage_review, **options)
             if review is not None:
                 info["stageReview"] = review
             if old == expected:
@@ -220,7 +218,7 @@ def install(package, *, game, folder=None, previous=None, sha256=None, check=Fal
                             or (files(dest) if dest.exists() else None) != old
                             or (receipt.read_bytes() if receipt.exists() else None) != prior):
                         raise RuntimeError("The shared library or installed files changed during staging.")
-                    if for_install(package, stage_review) != review:
+                    if for_install(package, stage_review, **options) != review:
                         raise RuntimeError("Stage review changed while waiting. Verify the delivery again.")
                     if not running():
                         break
@@ -246,7 +244,7 @@ def install(package, *, game, folder=None, previous=None, sha256=None, check=Fal
                         part.replace(receipt)
                     finally:
                         part.unlink(missing_ok=True)
-                except BaseException:
+                except BaseException as failure:
                     if placed:
                         wait_until_closed()
                         live = child(levels, name)
@@ -264,7 +262,7 @@ def install(package, *, game, folder=None, previous=None, sha256=None, check=Fal
                     if moved:
                         child(backups, backup.name).rename(dest)
                         if files(dest) != old:
-                            raise RuntimeError("Could not confirm restoration of the previous installation.")
+                            raise RuntimeError("Could not confirm restoration of the previous installation.") from failure
                     raise
                 return dict(info, receipt=str(receipt))
 
@@ -277,11 +275,15 @@ def main():
     p.add_argument("--previous", type=Path, help="Previous JSON receipt or previous map ZIP")
     p.add_argument("--sha256", help="SHA-256 recorded when the map ZIP passed validation")
     p.add_argument("--check", action="store_true", help="Compare installed files with the package without writing")
-    p.add_argument("--stage-review", action="store_true", help="Require the song list and stage decisions next to the ZIP")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--stage-review", action="store_true", help="Require request, sources and stage review next to the ZIP")
+    mode.add_argument("--chart-review", type=Path, metavar="DIR", help="Directory with separate chart-only review records")
+    mode.add_argument("--existing-map", action="store_true", help="Existing map import or limited edit without review files")
     a = p.parse_args()
     try:
         report = install(a.package, game=a.game_root, folder=a.folder, previous=a.previous,
-                         sha256=a.sha256, check=a.check, stage_review=a.stage_review)
+                         sha256=a.sha256, check=a.check, stage_review=a.stage_review,
+                         chart_review=a.chart_review, existing_map=a.existing_map)
         print(json.dumps(report, ensure_ascii=False, indent=2))
     except (BadZipFile, OSError, KeyError, ValueError, TypeError, AttributeError, RuntimeError,
             subprocess.SubprocessError) as error:

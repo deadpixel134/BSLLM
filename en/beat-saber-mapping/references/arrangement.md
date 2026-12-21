@@ -2,7 +2,7 @@
 
 ## Source and timing
 
-Use verified local media when available. For unattended work, [fetch every assigned reference](stage-review.md) before listening. Keep alternate videos even when the map uses another recording. Inspect a supplied song video of unknown type. An audio extract or a thumbnail cannot establish the moving image. Report failed downloads and retry them while work continues on other songs.
+Use verified local media when available. For unattended work, [record the request and fetch each assigned video](stage-review.md) before listening. For new charts without stage work keep review materials separate from the ZIPs. Keep alternate videos even when the map uses another recording. Inspect a supplied song video of unknown type. An audio extract or a thumbnail cannot establish the moving image. Report failed downloads and retry them while work continues on other songs.
 
 In interactive work, offer a download before listening if permission is open. Respect explicit download restrictions. A refusal still permits working with supplied audio. Installing missing software requires separate authorization in either mode. Keep the source edit, reference video and packaged audio distinct. Record version, duration, start trim, padding and sample rate. When listening is unavailable, identify the missing material and limit conclusions to what was actually inspected.
 

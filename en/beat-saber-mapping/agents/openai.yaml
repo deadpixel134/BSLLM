@@ -1,4 +1,4 @@
 interface:
   display_name: "Beat Saber Mapping"
   short_description: "Trace swings and stage readable lights, lyrics and effects"
-  default_prompt: "$beat-saber-mapping Listen to the track and compare hand roles and stage ideas over the same bars. Follow each swing into the next stance. Keep deliberate Tech paths readable with arcs. Frame props near the center and stretch beams from deep in the stage. Allow background overlap behind notes and the HUD. Preserve lights and rotating lasers when removing obstructions. Keep the viewpoint fixed and check every difficulty. Preserve the original dynamics and verify the finished package."
+  default_prompt: "$beat-saber-mapping Review this Beat Saber map against the music and explain the hand paths and stage choices."

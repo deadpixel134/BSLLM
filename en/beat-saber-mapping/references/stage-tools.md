@@ -13,7 +13,7 @@ Run commands from the directory containing SKILL.md, preferably with Python 3.12
 
 ## Fetch assigned references
 
-For unattended production, prepare the [source list](stage-review.md) and run `python -B scripts/stage_review.py DIR --init --unattended` before listening. Use `python -B scripts/stage_review.py DIR --fetch` for retries. The [media helper](../scripts/stage_media.py) uses ffprobe to check for a timed video stream and audio. Watch the footage to confirm the content. The helper reuses verified downloads and attached local files. Downloads go in `stage-media` beside the ZIP directory. With `DIR` set to `project/dist`, look in `project/stage-media`.
+For unattended production, prepare the [original request and working list](stage-review.md) and run `python -B scripts/stage_review.py DIR --init --unattended` before listening. Use `python -B scripts/stage_review.py DIR --fetch` for retries. If downloads are prohibited, use `--init` alone and retry local files with `--refresh` alone. The [media helper](../scripts/stage_media.py) uses ffprobe to check for a timed video stream and audio. Watch the footage to confirm the content. The helper reuses verified downloads and attached local files. Downloads go in `stage-media` beside the ZIP directory. With `DIR` set to `project/dist`, look in `project/stage-media`.
 
 ## Try an original 18-second exercise
 

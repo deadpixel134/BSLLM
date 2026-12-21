@@ -15,6 +15,6 @@ python -B scripts/map_loudness.py build/song.egg --check
 python -B scripts/map_loudness.py Map.zip --check --compare source/aligned.wav
 ```
 
-Use [map_loudness](../scripts/map_loudness.py) with FFmpeg and a new output file. For `--compare` use NumPy and SciPy. Compare the **same edit** before and after gain, including identical silence. A ZIP or directory uses the song named by Info.dat. Inspect channel count, duration, timing and whether gain varies across the track. Do not infer a clean comparison from a level reading alone.
+Use [map_loudness](../scripts/map_loudness.py) with FFmpeg and a new output file. For `--compare` use NumPy and SciPy. Use the same FFmpeg build throughout. If the last sample count differs, check the stream duration and decoder before changing the audio. Compare the **same edit** before and after gain, including identical silence. A ZIP or directory uses the song named by Info.dat. Inspect channel count, duration, timing and whether gain varies across the track. Do not infer a clean comparison from a level reading alone.
 
 `matched` is within tolerance. `peak_limited` means a lower level was retained because of the ceiling. No peak processor was applied. A check can accept that state, so report it. Review exit 1 for findings and exit 2 for input or tool errors. For a requested level-only update, verify every other installed file against its previous hash and repeat the check on the [installed copy](install.md).

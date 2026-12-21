@@ -19,11 +19,27 @@ A Codex skill for creating and reviewing Beat Saber custom maps. Plan how the pl
 
 ZIP 하나만 받아 SHA-256을 확인하세요. 두 판의 스킬 이름과 도구는 같고 영어판은 참고 내용을 간추렸습니다. 압축 안의 `beat-saber-mapping` 폴더를 Codex 스킬 경로에 넣으세요. 직접 수정한 기존 버전은 따로 보관하세요. 스킬이 보이지 않으면 Codex를 다시 시작하세요. Python 3.12 이상을 권장합니다. 게임에 직접 설치할 때만 Windows와 실제 게임 경로가 필요합니다.
 
-## Review each stage · 곡별 무대 검토
+## Moving to v2 · v2 전환 안내
 
-For a new stage or major redesign, start the [stage review](en/beat-saber-mapping/references/stage-review.md) before listening. Unattended runs automatically download assigned video references with sound or reuse verified copies. Watch each edit before choosing Cinema, original effects or a combination. Keep reference downloads outside map ZIPs. Use `--stage-review` when installing these maps. Volume-only edits and imports with unchanged stages keep their usual workflow.
+Use one skill for mapping, stage design and focused edits. Start a new batch from its original song list. Keep the request, source assignments and review **outside the map ZIPs**. For a v1 review, recover the original request first. Use `--refresh` to save a backup and reopen entries that need evidence.
 
-무대를 새로 만들거나 크게 바꿀 때는 음원을 듣기 전에 [곡별 무대 검토](ko/beat-saber-mapping/references/stage-review.md)를 시작합니다. 무인 작업에서는 지정된 참고 영상을 소리와 함께 자동으로 내려받고, 같은 영상이 이미 있으면 검증한 뒤 재사용합니다. 각 버전을 보고 Cinema 재생과 직접 만든 효과를 함께 쓸지, 한 가지만 쓸지 정합니다. 참고 영상은 맵 ZIP 밖에 보관하고 설치할 때는 `--stage-review`를 붙이세요. 음량만 조정하거나 기존 무대를 그대로 가져올 때는 종전 절차를 유지합니다.
+스킬 호출 이름은 그대로입니다. 새 묶음은 원래 곡 목록에서 시작하세요. 원 요청, 제작 목록, 검토 기록은 **맵 ZIP 밖에** 보관하세요. v1 기록은 원 요청을 먼저 복원한 뒤 `--refresh`로 이전 기록을 보존하고 필요한 근거를 보완할 수 있습니다.
+
+| Work · 작업 | Review location · 검토 위치 | Installer option · 설치 옵션 |
+| --- | --- | --- |
+| New stage or major redesign · 새 무대 또는 전면 개편 | Beside the ZIPs · ZIP 옆 | `--stage-review` |
+| New charts only · 신규 채보 전용 | Separate folder · 별도 자료 폴더 | `--chart-review DIR` |
+| Import or limited edit without review records · 검토 파일 없는 기존 맵 가져오기 또는 부분 수정 | Existing map · 기존 맵 | `--existing-map` |
+
+For a numbered UTF-8 table, [capture the original request](en/beat-saber-mapping/references/stage-review.md) once. Assign the audio and all video edits separately in `stage-sources.json`. Unattended work fetches assigned footage with sound before listening, reusing verified copies. Compare Cinema, a reinterpretation and an independent stage at the same cue. Cinema can share a scene with other mods. Run `--final` even for ZIP-only delivery and skip installation in that case.
+
+번호가 있는 UTF-8 표는 [곡별 검토 안내](ko/beat-saber-mapping/references/stage-review.md)에 따라 한 번 읽어 원 요청으로 보존합니다. `stage-sources.json`에는 실제 맵 음원과 영상 판본을 따로 적습니다. 무인 작업은 청취 전에 지정한 영상을 소리와 함께 확보하며, 검증한 저장본은 재사용합니다. 실제 같은 소절에서 Cinema 직접 재생, 장면 재해석, 영상 없는 연출을 비교하세요. Cinema와 다른 모드를 조합할 수 있습니다. ZIP만 요청받아도 `--final`을 실행하고 설치는 생략합니다.
+
+The example records the list only. Adapt the mode, output and exclusions to your request. 아래 예시는 목록만 기록합니다. 진행 방식, 전달 범위와 제외 번호를 요청에 맞게 바꾸세요.
+
+```sh
+python -B scripts/stage_review.py dist --capture songs.txt --mode unattended --delivery zip --exclude 3 --variants "Expert+" Tech
+```
 
 ## Preview a stage · 무대 미리보기
 
@@ -56,10 +72,21 @@ The preview is a geometric diagram. The two read-only inspections return `enviro
 
 > $beat-saber-mapping 첨부한 Expert+의 32~48박을 검토해 줘. 타이밍은 유지하고 다음 강박까지 손별 경로를 읽어 줘. Tech에서 손목을 돌리는 두 가지 방법을 비교해 줘. 이번에는 검토만 해 줘.
 
+## Test from source · 저장소에서 검사하기
+
+Use the repository root. The second command also needs FFmpeg with libvorbis, ffprobe and yt-dlp. It serves generated clips on the loopback interface, simulates a failed download and verifies installation in a temporary library.
+
+저장소 루트에서 실행하세요. 두 번째 명령은 libvorbis를 지원하는 FFmpeg, ffprobe와 yt-dlp가 필요합니다. 이 컴퓨터에서만 접근할 수 있는 임시 서버로 합성 영상의 다운로드와 복구를 시험하고 임시 폴더에서 설치를 검증합니다.
+
+```sh
+python -B -X utf8 -m unittest discover -s tests -v
+python -B -X utf8 tests/local_workflow.py -v
+```
+
 ## What ships · 배포 범위
 
-Each edition includes 26 command-line tools, seven Python helpers, example inputs, a stage preset, observations on 100 public BeatSaver maps and 22 Tech comparisons. Reference downloads use yt-dlp and ffprobe, with FFmpeg for merging. Some optional tasks use NumPy or SciPy. No recordings, playable maps, game files, plugins or personal libraries are bundled. Verify the result with the intended game and mod versions.
+Each edition includes 26 command-line tools, nine Python helpers, example inputs, a stage preset, observations on 100 public BeatSaver maps and 22 Tech comparisons. Reference downloads use yt-dlp and ffprobe, with FFmpeg for merging. Some optional tasks use NumPy or SciPy. No recordings, playable maps, game files, plugins or personal libraries are bundled. Verify the result with the intended game and mod versions.
 
-각 언어판에 명령줄 도구 26개와 Python 보조 모듈 7개, 예시와 무대 프리셋, 공개 맵 100개의 관찰 자료와 Tech 비교 22건을 담았습니다. 참고 영상은 yt-dlp로 내려받고 ffprobe로 검사합니다. 영상과 소리를 합칠 때는 FFmpeg를 씁니다. 일부 기능에는 NumPy 또는 SciPy가 필요합니다. 음원, 플레이용 채보, 게임 파일, 모드와 개인 자료는 포함하지 않습니다. 맵을 공개할 때는 원본 소재에 대한 권한을 확인하고 채보 생성에 AI를 사용했다면 해당 항목을 표시하세요.
+각 언어판에 명령줄 도구 26개와 Python 보조 모듈 9개, 예시와 무대 프리셋, 공개 맵 100개의 관찰 자료와 Tech 비교 22건을 담았습니다. 참고 영상은 yt-dlp로 내려받고 ffprobe로 검사합니다. 영상과 소리를 합칠 때는 FFmpeg를 씁니다. 일부 기능에는 NumPy 또는 SciPy가 필요합니다. 음원, 플레이용 채보, 게임 파일, 모드와 개인 자료는 포함하지 않습니다. 맵을 공개할 때는 원본 소재에 대한 권한을 확인하고 채보 생성에 AI를 사용했다면 해당 항목을 표시하세요.
 
 Terminology follows the [BSMG glossary](https://bsmg.wiki/mapping/glossary.html), [mapping guides](https://bsmg.wiki/mapping/) and [beatmap format](https://bsmg.wiki/mapping/map-format/beatmap.html). See [SongCore](https://github.com/Kylemc1413/SongCore) for custom labels and [BeatSaver’s terms](https://beatsaver.com/policy/tos) for uploads. This community project is maintained by dpxl.
