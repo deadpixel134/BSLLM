@@ -47,9 +47,9 @@ For a combined build, follow the [per-song handoff guide](en/beat-saber-mapping/
 
 한 곡도 채보와 무대를 [별도 담당에게 맡기고](ko/beat-saber-mapping/references/handoffs.md) 할당량이 끊기면 같은 폴더에서 `python -B scripts/mapping_progress.py DIR`로 이어갈 지점을 확인하세요. 이전 무대 기록은 출처를 유지하고 [가사 선택과 주요 장면](ko/beat-saber-mapping/references/stage-review.md#구절과-완성본을-연결해)을 보완하세요. 반복 도안은 최종 ZIP에서 대조합니다. 채보 전용 검토에는 무대 판단이 필요 없습니다.
 
-The lead [checks key passages once](en/beat-saber-mapping/references/quality.md) using `--inspect SONG`, then runs `--final`. A concrete issue or an explicit request can warrant closer inspection. The default builds both roles. Choose `stage-only` or `chart` only for that original scope. Keep private preview files and observations outside the ZIP.
+The lead [checks key passages once](en/beat-saber-mapping/references/quality.md) using `--inspect SONG`, then runs `--final`. A concrete issue or an explicit request can warrant closer inspection. The default builds both roles. Choose `stage-only` or `chart` only for that original scope. Keep private preview files and observations outside the ZIP. Repeat counts and matching patterns are diagnostic. Results stay in chat unless you ask for a separate report.
 
-메인이 `--inspect SONG`으로 [핵심 구간을 한 번 확인](ko/beat-saber-mapping/references/quality.md)한 뒤 `--final`을 실행합니다. 문제가 발견되거나 요청이 있을 때만 검토 범위를 넓힙니다. 원 요청이 한 분야만 다루면 `stage-only` 또는 `chart`를 선택하세요. 미리보기와 검토 기록은 ZIP 밖에 둡니다.
+메인이 `--inspect SONG`으로 [핵심 구간을 한 번 확인](ko/beat-saber-mapping/references/quality.md)한 뒤 `--final`을 실행합니다. 문제가 발견되거나 요청이 있을 때만 검토 범위를 넓힙니다. 원 요청이 한 분야만 다루면 `stage-only` 또는 `chart`를 선택하세요. 미리보기와 검토 기록은 ZIP 밖에 둡니다. 연타 횟수와 패턴 일치는 참고용입니다. 결과는 채팅으로 요약하고 별도 보고 자료는 요청할 때만 만듭니다.
 
 ## Preview a stage · 무대 미리보기
 
