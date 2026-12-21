@@ -33,7 +33,9 @@ description: Beat Saber(비트세이버) 커스텀 맵을 만들거나 고치고
 
 강세와 쉼, 손별 진입·회수와 체중 이동을 우선해. 수치를 채우려 빈 박에 노트를 넣지 마. 채보 완성 후 [필수 조건과 예상치](references/checks.md#필수-조건과-예상치)를 따로 대조해. 예상 범위에서 10% 이상 벗어나면 해당 판본의 확정·설치를 보류하고 기존 확인 절차를 지켜. 승인한 같은 차이를 다시 묻지 마.
 
-각 판본의 접근 가림과 [최종 ZIP](references/checks.md)을 확인해. 전체 제작·새 무대·신규 채보는 메인이 [실제 결과와 대안을 검토](references/quality.md)하고 파일만 전달해도 `python -B scripts/stage_review.py DIR --final`을 실행해. 채보 전용 검토는 `--packages ZIP_DIR`을 더해. 완성본은 설치 제외·파일 전용 지시가 없으면 검증 직후 [로컬 설치와 해시 대조](references/install.md)까지 해. 원 요청과 완료·보류 번호를 대조하고 파일 검사·리플레이·실기 체감을 구분해 보고해.
+각 판본의 접근 가림과 [최종 ZIP](references/checks.md)을 확인해. 전체 제작·새 무대·신규 채보는 메인이 [핵심 구간을 한 번 검토](references/quality.md)하고 파일만 전달해도 `python -B scripts/stage_review.py DIR --final`을 실행해. 채보 전용 검토는 `--packages ZIP_DIR`을 더해. 완성본은 설치 제외·파일 전용 지시가 없으면 검증 직후 [로컬 설치와 해시 대조](references/install.md)까지 해. 원 요청과 완료·보류 번호를 대조하고 파일 검사·리플레이·실기 체감을 구분해 보고해.
+
+필수 검사와 전달을 마치면 종료해. 추가 시안·비교표·전곡 재생·새 검수 도구 제작은 기본 작업에서 빼. 구체적인 결함은 해당 구간과 영향을 받는 판본만 다시 봐.
 
 ## 해당할 때만 열어
 

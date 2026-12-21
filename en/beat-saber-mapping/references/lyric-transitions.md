@@ -6,7 +6,7 @@ For example, a line connecting an ending to another beginning can unfold as one 
 
 ## Design the transition
 
-Write the first entrance, each swap and the final exit. Keep one feature through a repeated hook, change the motion when the arrangement changes, and extinguish remnants that compete with the next line. Compare a stroke being written, a card rotating on its edge and a phrase breaking into particles. Changing a label in a plan does not prove that the visible path changed.
+Write the first entrance, each swap and the final exit. For a recurring hook, place both performances side by side and try another transition. Keep a repeat when it helps the listener recognize a sound and the handoff still reads. Otherwise redesign the action that carries the words forward. Count recoloring or mirroring alone as the same movement. Clear remnants that compete with the next line. Compare a stroke being written, a card rotating on its edge and a phrase breaking into particles. Changing a label in a plan does not prove that the visible path changed.
 
 Use [stage_lyrics](../scripts/stage_lyrics.py) for supported lettering and [stage_transitions](../scripts/stage_transitions.py) for projected point paths. In the following `scripts` directory examples, two transitions deliberately lack frames. Read the unresolved list and supply measured paths before making a claim about the final scene.
 

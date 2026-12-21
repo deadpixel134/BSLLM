@@ -29,7 +29,7 @@ SKIP = dict(decision="skip", edit="same", at=23, scene="Large lyrics fill the sc
             comparison="Side lighting preserves the rhythm without the central text.")
 DEFER = dict(decision="defer", blocker="permission", reason="Video access unavailable",
              stage="Chroma follows the chorus.", fallback="Amber sweep at the chorus entrance")
-CONFIG = dict(videoID="abc", offset=-2000)
+CONFIG = dict(videoID="DemoMovie01", offset=-2000)
 
 
 def save(path, value):
@@ -58,7 +58,7 @@ class ReviewCases:
         self.sources = self.root / "stage-sources.json"
         self.review = self.root / "stage-review.json"
         self.batch = {"1": dict(audio="a1", kind="audio", video=None, zip="01.zip"),
-                      "11": dict(audio="a2", kind="mv", video="abc", zip="11.zip"),
+                      "11": dict(audio="a2", kind="mv", video="DemoMovie01", zip="11.zip"),
                       "14": dict(exclude="User requested omission of the existing map.")}
 
     def record_request(self, unattended=False):
@@ -191,6 +191,71 @@ class ReviewCases:
                 save(self.review, {**rows, "11": {**rows["11"], **change}})
                 self.cli(ok=False)
 
+    def test_cinema_clock_and_source_in_export(self):
+        self.init()
+        package(self.root / "01.zip")
+        package(self.root / "11.zip", CONFIG)
+        judge(self)
+        url = "https://youtu.be/" + CONFIG["videoID"]
+        for config, ok in [(CONFIG, True), (dict(videoUrl=url, offset=-2000), True),
+                           (dict(CONFIG, videoID=url), False),
+                           (dict(videoUrl=CONFIG["videoID"], offset=-2000), False),
+                           (dict(CONFIG, videoUrl=""), False),
+                           (dict(CONFIG, playbackSpeed=1.25), False),
+                           (dict(CONFIG, playbackSpeed=True), False),
+                           (dict(CONFIG, endVideoAt=44), False),
+                           (dict(CONFIG, endVideoAt=False), False),
+                           (dict(CONFIG, endVideoAt=62), True)]:
+            with self.subTest(config=config):
+                package(self.root / "11.zip", config)
+                self.cli("--inspect", "11", ok=ok)
+
+    def test_keep_reviewed_screen_blending(self):
+        rows = self.init()
+        film = rows["11"]
+        # False means explicit opt-out. Null or absent preserves the user's setting.
+        film.update(colorBlending=False, transparency=True)
+        save(self.review, rows)
+        self.cli()
+        base = dict(CONFIG, colorBlending=False, transparency=True)
+        package(self.root/"01.zip")
+        package(self.root/"11.zip", base)
+        judge(self)
+        for fields, ok in [({}, True), ({"transparency": False}, False),
+                           ({"colorBlending": None}, False), ({"colorBlending": True}, False),
+                           ({"transparency": 1}, False), ({"colorBlending": "false"}, False)]:
+            with self.subTest(change=fields):
+                package(self.root/"11.zip", dict(base, **fields))
+                self.cli("--inspect", "11", ok=ok)
+        package(self.root/"11.zip", CONFIG)
+        self.cli("--inspect", "11", ok=False)
+        film["colorBlending"] = "false"
+        save(self.review, rows)
+        self.cli(ok=False)
+        film.update(colorBlending=None, transparency=None)
+        save(self.review, rows)
+        self.cli()
+
+    def test_non_default_rate_and_end_are_reviewed(self):
+        rows = self.init()
+        film = rows["11"]
+        film.update(playbackSpeed=1.25, endVideoAt=61, sync=[[1.6, 0], [25.6, 30], [49.6, 60]])
+        film["observations"][0].update(mapAt=5.6)
+        save(self.review, rows)
+        self.cli()
+        package(self.root / "01.zip")
+        config = dict(CONFIG, playbackSpeed=1.25, endVideoAt=61)
+        package(self.root / "11.zip", config)
+        judge(self)
+        self.cli("--final")
+        for wrong in [dict(config, endVideoAt=66), dict(config, playbackSpeed=1), CONFIG]:
+            package(self.root / "11.zip", wrong)
+            self.cli("--inspect", "11", ok=False)
+        for fields in [dict(endVideoAt=59.9), dict(playbackSpeed=False), dict(playbackSpeed=0),
+                       dict(playbackSpeed=1), dict(sync=[[1.6, 0], [25.6, 30.2], [49.6, 60]])]:
+            save(self.review, {**rows, "11": {**film, **fields}})
+            self.cli(ok=False)
+
     def test_final_checks_both_directions_in_every_zip(self):
         self.init()
         package(self.root / "01.zip")
@@ -301,6 +366,7 @@ class ReviewCases:
                 except SystemExit as error:
                     status = error.code
             self.assertEqual(status in (None, 0), ok, output.getvalue())
+            return output.getvalue()
 
         return run
 
@@ -380,6 +446,48 @@ class ReviewCases:
         self.acquire.reset_mock()
         self.attempts.clear()
         run()
+        self.assert_offline()
+
+    def test_edition_handoff_keeps_recording_and_footage_distinct(self):
+        run = self.mock_media()
+        primary = "https://youtu.be/VideoTest04"
+        extra = "https://example.org/other-cut?token=private"
+        self.batch["11"].update(audio="AudioTest03", video=primary, videos=[extra])
+        save(self.sources, self.batch)
+        self.record_request(True)
+        run("--init", "--unattended")
+        self.acquire.reset_mock()
+        self.attempts.clear()
+        before = self.review.read_bytes()
+        report = json.loads(run("--editions"))
+        self.assertEqual(set(report), {"1", "11"})
+        self.assertEqual(report["1"]["videos"], [])
+        self.assertEqual(report["11"]["recording"]["youtube"], "AudioTest03")
+        film, other = report["11"]["videos"]
+        self.assertEqual((film["youtube"], film["duration"]), ("VideoTest04", 12))
+        self.assertEqual(film["sha256"], hashlib.sha256(primary.encode()).hexdigest())
+        self.assertEqual(other["source"], self.key(extra))
+        self.assertNotIn("private", json.dumps(report))
+        self.assertEqual(before, self.review.read_bytes())
+        rows = json.loads(before)
+        rows["11"]["media"].reverse()
+        save(self.review, rows)
+        run("--editions", ok=False)
+        self.review.write_bytes(before)
+        Path(rows["11"]["media"][1]["path"]).write_bytes(b"substituted")
+        run("--editions", ok=False)
+        self.assert_offline()
+
+    def test_edition_handoff_with_one_source_and_no_download(self):
+        self.batch["11"].update(audio="VideoTest04", video="VideoTest04")
+        rows = self.init()
+        run = self.mock_media()
+        role = json.loads(run("--editions"))["11"]
+        self.assertEqual(role["videos"], [role["recording"]])
+        self.assertNotIn("duration", role["videos"][0])
+        rows["11"]["recording"] = "changed"
+        save(self.review, rows)
+        run("--editions", ok=False)
         self.assert_offline()
 
     def test_unattended_audio_only(self):

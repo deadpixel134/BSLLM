@@ -5,6 +5,8 @@ Run commands from the directory containing SKILL.md, preferably with Python 3.12
 | Task | Additional requirements |
 | --- | --- |
 | [Stage decisions](stage-review.md) without downloads, [layout and export](stage-scene.md), SVG, environment inspection, [variant inventory](stage-readability.md), chart checks | Python standard library |
+| [Review files](quality.md) | Standard library for SVG, Pillow or FFmpeg for raster images, FFmpeg for video |
+| Time-ordered frames and scene comparisons | NumPy and Pillow, plus FFmpeg for audio and video files |
 | Unattended video acquisition | yt-dlp executable or Python module (`yt_dlp`), ffprobe on PATH or via `FFPROBE`, FFmpeg for merging separate streams |
 | [Practice Lightshow](../scripts/stage_demo.py) and [audio level](audio-levels.md) | FFmpeg on PATH or the `FFMPEG` environment variable. Use a build with libvorbis for encoding and ebur128 for measurement. |
 | [Projection](../scripts/stage_sight.py), caption sampling, motion reviews, `stage_variants --span` | NumPy |
@@ -25,6 +27,10 @@ python -B scripts/stage_sight.py two-shores/before/ExpertPlusLightshow.dat two-s
 
 Use a fresh folder. [stage_cues](../scripts/stage_cues.py) builds timed geometry. [stage_lettering](../scripts/stage_lettering.py) adds a short Korean lettering exercise. Listen for the response that lasts across the tempo change. [stage_audit](../scripts/stage_audit.py) compares the authored layer with the baseline. The last command needs NumPy. This demonstration contains no playable notes. Check the real incoming notes on each final chart.
 
+For ordinary depth tests, the screen first checks angular overlap, then projects only the scenery up to each note or HUD back face. A hit found only past that face counts as `noteBehind` or `hudBehind`. Set `--overlay` for materials drawn over nearer objects. Between-sample `--motion` estimates still use the full bounds.
+
+`--near` and `--far` select the note approach. `cameraDepth.boundsM` gives the forward depth range of sampled stage boxes. With known camera planes, add `--camera-clip NEAR_M FAR_M` to locate affected tracks and times. `Outside` marks a whole box beyond a plane, `Crossing` a partial intersection. Unknown planes leave `checked` false. Compare stereo depth after enlarging and moving scenery back. Check Vivify meshes, shaders and runtime camera changes separately.
+
 ## Align the source and check the exported stage
 
 ```sh
@@ -32,6 +38,6 @@ python -B scripts/stage_sync.py song.egg authorized.mp4 --anchors
 python -B scripts/vivify_review.py Map.zip ExpertPlusStandard.dat
 ```
 
-Compare several matching passages at the start, middle and end before transferring screen timings. Repeated loops can match the wrong occurrence. Distinguish a constant lead-in from drift and local cuts. The second command applies to a finished Vivify map. Review the [package findings](../scripts/vivify_review.py) against the intended characteristic, dependencies, bundle and game version.
+At normal speed, add `videoMinusAudio` to the song time. The video clock retains a late audio start and timestamp gaps. Automatic comparisons use each measured interval from its start up to, but excluding, its end. Check the beginning, middle and end by eye and ear. Repeated loops can match the wrong occurrence. Distinguish a constant lead-in from drift and local cuts. The second command applies to a finished Vivify map. Review the [package findings](../scripts/vivify_review.py) against the intended characteristic, dependencies, bundle and game version.
 
 When changing the environment, first validate the switch against the original. Save a copy using the new environment **before** adding effects. Then use that copy as the baseline for `--span`. Keep both comparisons. Separate checks for [light wiring](stage-focus.md#keep-the-lights-and-lasers), [per-difficulty depth](stage-readability.md), projected obstructions and the rendered game answer different questions.

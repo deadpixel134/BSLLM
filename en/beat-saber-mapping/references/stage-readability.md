@@ -14,6 +14,16 @@ The [variant inspector](../scripts/stage_variants.py) accepts a map folder, a v2
 
 The [fixed-view movement model](../scripts/stage_motion.py) places the hit at 0.65 m and the jump start at `0.65 + NJS × halfSeconds`. A full jump distance gives `0.65 + JD/2`. It also models 100 m of travel in the preceding 0.5 s. The first motion, start of the jump and first visible frame are distinct. Equal start depths still require individual checks because the notes and times may differ. Review changing NJS, shuffle, rotation and custom trajectories outside this model.
 
+After adjusting brightness or opacity, briefly hide the notes. Look for a broken horizon or a fixed dark patch in the middle. Restore the notes and compare both versions at the same moment. Correct the specific bright source or passage when needed. Preserve scenery that lies behind the notes.
+
+## When one block hides the next cut
+
+Use [stage_notes.py](../scripts/stage_notes.py) with NumPy, v2 Info and v3 charts. Set the height in `python -B scripts/stage_notes.py Map.zip --eye 1.6` to match the view. It marks frames when an earlier block or bomb covers the centre or arrow tip in any of five views. Dots have only a centre.
+
+Compare the moment around `lastCover` with `earlierClearWindow` at normal speed. An empty list means no clear sample before the last overlap. The longest interval (`longestClearWindow`) can also come afterwards. `finalMs` runs from the first clear sample after the last overlap to the hit. A short final interval can work if the direction is clear earlier. Revisit an unexpected switch when both windows are short. Preserve the rhythm and compare entry and recovery.
+
+These estimates use boxes and intended directions during the jump. Check actual spin, walls, arcs, body movement and `unsampled` notes separately. Use the times to choose a passage to review. Never remove notes automatically or infer safety.
+
 ## Align a cropped render before combining layers
 
 Check the original target size, vertical field of view, eye height, crop and start time for a fixed forward camera. Placing an upper crop at the centre of a new frame can make clear text look obstructed. Restore the original principal point and scale. If calibration is missing or the camera moves, re-render from the same viewpoint or inspect the layers separately and leave occlusion unresolved.
@@ -23,6 +33,8 @@ The [projection tool](../scripts/stage_projection.py) places note markers for ea
 ~~~sh
 python -B scripts/stage_projection.py Map.zip stage.mp4 sample --size 1280 960 --crop 0 400 1280 560 --vfov 60 --eye 1.55 --offset 0 --seconds 32.5 61
 ~~~
+
+Add `--contrast` to that command to check bright backgrounds. From a render without notes it samples up to eight frames per second, from jump start to 2.7 m. It flags bright or busy edges and colours close to the example blocks. See `contrast` in `projection.json` for sampled versus total notes and suggested frames. Crops and sampling can miss motion. Arrows show intended cuts. Actual rotation, skins and bloom may differ. Check the passage again at native size and normal speed.
 
 Give the full render size. The optional crop uses left, bottom, width and height in native pixels from the lower left. Offset is clip seconds minus song seconds. Align edits separately. Keep a centred, level camera and the original scale. For different stages, repeat `--chart filename.dat` only for the charts matching this render and inspect each stage separately. Compare actual frame times in `projection.json` with the samples. Grey denotes unrecorded space. The boxes approximate note faces. Check arrow rotation, occlusion order, glow and reading time in the actual scene.
 
@@ -49,5 +61,7 @@ Save the following as `samples.json`. The four times are entrance, readable star
 ```json
 {"cues":[{"id":"answer","placement":"side","times":[1.0,1.2,2.1,2.3],"bounds":[14,-3,20,3]}]}
 ```
+
+Sample simultaneous captions on a common clock per eye. `captionPairs` shows missing joint coverage (`caption_unsampled`) and candidate intersections (`caption_overlap`) during entry, reading and release. Inspect the first, last and peak contacts frame by frame and at normal speed. Change timing or paths only if ink, backing or afterimages impede the intended reading.
 
 For an actual review provide `frames` across the entrance, hold and release, sampled for each eye with `t`, `eye` (`L` or `R`), `bounds` and observed `inkHidden` and `backingHidden` counts. Use `sample` and `depth_sampler` with scene geometry when available. Do not substitute zero for an unknown obstruction. An identified rear HUD contact can be logged as `hudBehind`. Verify actual overlay behavior separately.

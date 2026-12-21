@@ -1,11 +1,12 @@
 """Tie a coordinator's observations to a real build. Never auto-approve artistic judgements."""
 from pathlib import Path
-import re
 
 if __package__:
+    from .preview_media import SUFFIXES, visual
     from . import chart_checks, request_scope as req, scene_review, stage_media
     from .request_scope import fingerprint, prose, require
 else:
+    from preview_media import SUFFIXES, visual
     import chart_checks
     import request_scope as req
     import scene_review
@@ -20,19 +21,6 @@ def directory(folder, name):
     return dest
 
 
-def visual(path):
-    with path.open("rb") as f:
-        head = f.read(4096)
-    ext = path.suffix.casefold()
-    return ((ext == ".png" and head.startswith(b"\x89PNG\r\n\x1a\n") and b"IHDR" in head)
-            or (ext in (".jpg", ".jpeg") and head.startswith(b"\xff\xd8\xff"))
-            or (ext == ".webp" and head[:4] == b"RIFF" and head[8:12] == b"WEBP")
-            or (ext in (".mov", ".mp4") and head[4:8] == b"ftyp")
-            or (ext == ".webm" and head.startswith(b"\x1aE\xdf\xa3"))
-            or (ext == ".svg" and b"<svg" in head and
-                re.search(rb"<(?:path|line|polygon|circle|rect|use|image|text)\b", head)))
-
-
 def proof_files(folder, name):
     place = directory(folder, name)
     yield place / "review.json"
@@ -41,7 +29,8 @@ def proof_files(folder, name):
             if p.name == "review.json":
                 continue
             require(p.resolve() == p and not p.is_symlink() and p.is_file(), f"Unexpected evidence path {p}")
-            if visual(p):
+            if p.suffix.casefold() in SUFFIXES:
+                require(visual(p), f"Unreadable preview {p.name}. Re-render the frame or contact sheet")
                 yield p
 
 
@@ -54,6 +43,45 @@ def stage_id(data):
     return fingerprint({k: data[k] for k in keys if data.get(k)})
 
 
+def windows_entries(archive, members, info, inputs, hashes):
+    """Compare a local v2 Windows bundle with the worker's Unity load report."""
+    key = "bundlewindows2021.vivify"
+    if "_difficultyBeatmapSets" not in info:
+        return None
+    custom = info.get("_customData") or {}
+    require(isinstance(custom, dict), "Check Info.dat custom data")
+    bindings = custom.get("_assetBundle") or {}
+    require(isinstance(bindings, dict), "Check Info.dat bundle bindings")
+    if key not in members and "_windows2021" not in bindings:
+        return None
+    candidates = [p for p in inputs if p.name.casefold() == key]
+    logs = [p for p in inputs if p.name.casefold() == "bundle-check.json"]
+    require(key in members and len(candidates) == 1 and len(logs) == 1,
+            "Package bundleWindows2021.vivify and hand it off with a private bundle-check.json")
+    proof = req.parse(logs[0].read_bytes(), logs[0].name)
+    with archive.open(members[key]) as stream:
+        require(stream.read(8) == b"UnityFS\0", "Expected a UnityFS Windows AssetBundle")
+    require(isinstance(proof.get("sha256"), str)
+            and proof["sha256"].lower() == hashes[str(candidates[0])], "Stale Unity bundle load report")
+    crc = proof.get("crc")
+    require(type(crc) is int and 0 < crc < 2**32 and type(bindings.get("_windows2021")) is int
+            and crc == bindings["_windows2021"], "Info.dat does not match the Unity bundle CRC")
+    entries = proof.get("entries")
+    require(isinstance(entries, list) and entries and all(map(req.filled, entries)),
+            "Record the entries obtained from the loaded Unity bundle")
+    return set(entries)
+
+
+def check_entries(chart, data, entries):
+    """Check direct paths only. Generated runtime objects are not bundle entries."""
+    for event in (data.get("customData") or {}).get("customEvents") or []:
+        payload = event.get("d")
+        if isinstance(payload, dict):
+            asset = payload.get("asset")
+            if isinstance(asset, str) and asset.casefold().startswith("assets/"):
+                require(asset in entries, f"{chart}: missing Unity bundle entry {asset}")
+
+
 def merged_files(saved, roles, path):
     """A ready summary alone cannot stand in for the chart and stage data a worker reviewed."""
     from zipfile import ZipFile
@@ -62,6 +90,8 @@ def merged_files(saved, roles, path):
         info = req.parse(z.read(members["info.dat"]), "Info.dat")
         for role in roles:
             inputs = [Path(f) for f in saved[role]["files"]]
+            entries = (windows_entries(z, members, info, inputs, saved[role]["files"])
+                       if role == "stage" else None)
             identity = chart_checks.pattern_id if role == "chart" else stage_id
             for _, _, _, chart, entry in chart_checks.bindings(info):
                 name = entry.get("lightshowDataFilename", chart) if role == "stage" else chart
@@ -69,6 +99,8 @@ def merged_files(saved, roles, path):
                 require(len(options) == 1, f"{role}: hand off exactly one {name} with --file")
                 src = req.parse(options[0].read_bytes(), name)
                 delivered = req.parse(z.read(members[name.casefold()]), name)
+                if entries is not None:
+                    check_entries(name, delivered, entries)
                 require(identity(src) == identity(delivered),
                         f"{role}: merged {name} differs from the worker's reviewed output")
             if role == "stage":
@@ -168,8 +200,14 @@ def assess(folder, path, song, scope, row, records, attacks, *, draft=False):
         require(all(norm(stage["observed"]) != norm(s["change"]) for s in sample),
                 "Describe the preview instead of copying the planned change")
         if "words" in form["stage"]:
-            require(any("words" in s for s in sample) and prose(stage.get("words")),
-                    "Check the actual reading window and contrast at a words cue")
+            words_beat = stage.get("wordsBeat", stage["beat"])
+            require(scene_review.number(words_beat)
+                    and any(s["beat"] == words_beat and "words" in s for s in row["scenes"])
+                    and prose(stage.get("words")),
+                    "Check the actual reading window and contrast at a words cue. "
+                    "Set stage.wordsBeat separately if the main stage cue has no text.")
+        else:
+            require("wordsBeat" not in stage, "No words cue is planned in this arrangement")
         comp = stage.get("comparison")
         require(isinstance(comp, dict) and scene_review.number(comp.get("beat"))
                 and (comp["beat"] in {s["beat"] for s in row["scenes"]}

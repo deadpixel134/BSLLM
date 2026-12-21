@@ -47,9 +47,9 @@ For a combined build, follow the [per-song handoff guide](en/beat-saber-mapping/
 
 한 곡도 채보와 무대를 [별도 담당에게 맡기고](ko/beat-saber-mapping/references/handoffs.md) 할당량이 끊기면 같은 폴더에서 `python -B scripts/mapping_progress.py DIR`로 이어갈 지점을 확인하세요. 이전 무대 기록은 출처를 유지하고 [가사 선택과 주요 장면](ko/beat-saber-mapping/references/stage-review.md#구절과-완성본을-연결해)을 보완하세요. 반복 도안은 최종 ZIP에서 대조합니다. 채보 전용 검토에는 무대 판단이 필요 없습니다.
 
-The lead [reviews the finished files](en/beat-saber-mapping/references/quality.md) at real music cues with `--inspect SONG`, then runs `--final`. The default builds both roles. Choose `stage-only` or `chart` only for that original scope. Keep private preview files and observations outside the ZIP.
+The lead [checks key passages once](en/beat-saber-mapping/references/quality.md) using `--inspect SONG`, then runs `--final`. A concrete issue or an explicit request can warrant closer inspection. The default builds both roles. Choose `stage-only` or `chart` only for that original scope. Keep private preview files and observations outside the ZIP.
 
-메인이 [완성본을 보고](ko/beat-saber-mapping/references/quality.md) 실제 박과 장면을 `--inspect SONG`으로 대조한 뒤 `--final`을 실행합니다. 원 요청이 한 분야만 다루면 `stage-only` 또는 `chart`를 선택하세요. 미리보기와 검토 기록은 ZIP 밖에 둡니다.
+메인이 `--inspect SONG`으로 [핵심 구간을 한 번 확인](ko/beat-saber-mapping/references/quality.md)한 뒤 `--final`을 실행합니다. 문제가 발견되거나 요청이 있을 때만 검토 범위를 넓힙니다. 원 요청이 한 분야만 다루면 `stage-only` 또는 `chart`를 선택하세요. 미리보기와 검토 기록은 ZIP 밖에 둡니다.
 
 ## Preview a stage · 무대 미리보기
 
@@ -84,9 +84,9 @@ The preview is a geometric diagram. The two read-only inspections return `enviro
 
 ## Test from source · 저장소에서 검사하기
 
-Use the repository root. The second command also needs FFmpeg with libvorbis, ffprobe and yt-dlp. It serves generated clips on the loopback interface, simulates a failed download and verifies installation in a temporary library.
+Use the repository root. Use NumPy, SciPy and Pillow to include the projection and timing tests. The second command uses FFmpeg with libvorbis, ffprobe, NumPy, SciPy and yt-dlp. It serves generated clips on the loopback interface, simulates a failed download and verifies installation in a temporary library.
 
-저장소 루트에서 실행하세요. 두 번째 명령은 libvorbis를 지원하는 FFmpeg, ffprobe와 yt-dlp가 필요합니다. 이 컴퓨터에서만 접근할 수 있는 임시 서버로 합성 영상의 다운로드와 복구를 시험하고 임시 폴더에서 설치를 검증합니다.
+저장소 루트에서 실행하세요. 투영과 시점 검사까지 실행하려면 NumPy, SciPy와 Pillow를 준비하세요. 두 번째 명령은 libvorbis를 지원하는 FFmpeg, ffprobe, NumPy, SciPy와 yt-dlp를 사용합니다. 이 컴퓨터에서만 접근할 수 있는 임시 서버로 합성 영상의 다운로드와 복구를 시험하고 임시 폴더에서 설치를 검증합니다.
 
 ```sh
 python -B -X utf8 -m unittest discover -s tests -v
@@ -95,8 +95,8 @@ python -B -X utf8 tests/local_workflow.py -v
 
 ## What ships · 배포 범위
 
-Each edition includes command-line tools, reusable Python helpers, example inputs, a stage preset, observations on 100 public BeatSaver maps and 22 Tech comparisons. Reference downloads use yt-dlp and ffprobe, with FFmpeg for merging. Optional analyses use NumPy or SciPy. [Fixed-camera note projection](en/beat-saber-mapping/references/stage-readability.md#align-a-cropped-render-before-combining-layers) uses FFmpeg, NumPy and Pillow. No recordings, playable maps, game files, plugins or personal libraries are bundled. Verify the result with the intended game and mod versions.
+Each edition includes command-line tools, reusable Python helpers, example inputs, a stage preset, observations on 100 public BeatSaver maps and 22 Tech comparisons. Reference downloads use yt-dlp and ffprobe, with FFmpeg for merging. [Preview checks](en/beat-saber-mapping/references/quality.md) read SVG with Python, still images with Pillow or FFmpeg and video with FFmpeg. Optional analyses use NumPy or SciPy. [Fixed-camera note projection](en/beat-saber-mapping/references/stage-readability.md#align-a-cropped-render-before-combining-layers) uses FFmpeg, NumPy and Pillow. No recordings, playable maps, game files, plugins or personal libraries are bundled. Verify the result with the intended game and mod versions.
 
-각 언어판에 명령줄 도구와 Python 보조 모듈, 예시와 무대 프리셋, 공개 맵 100개의 관찰 자료와 Tech 비교 22건을 담았습니다. 참고 영상은 yt-dlp로 내려받고 ffprobe로 검사합니다. 영상과 소리를 합칠 때는 FFmpeg를 씁니다. 일부 분석에는 NumPy 또는 SciPy가 필요합니다. [고정 카메라에 노트를 투영](ko/beat-saber-mapping/references/stage-readability.md#잘라낸-영상과-노트를-합칠-때)할 때는 FFmpeg, NumPy, Pillow를 사용합니다. 음원, 플레이용 채보, 게임 파일, 모드와 개인 자료는 포함하지 않습니다. 맵을 공개할 때는 원본 소재에 대한 권한을 확인하고 채보 생성에 AI를 사용했다면 해당 항목을 표시하세요.
+각 언어판에 명령줄 도구와 Python 보조 모듈, 예시와 무대 프리셋, 공개 맵 100개의 관찰 자료와 Tech 비교 22건을 담았습니다. 참고 영상은 yt-dlp로 내려받고 ffprobe로 검사합니다. 영상과 소리를 합칠 때는 FFmpeg를 씁니다. [완성본 검토](ko/beat-saber-mapping/references/quality.md)에서 SVG는 Python으로, 그림 파일은 Pillow나 FFmpeg로, 동영상은 FFmpeg로 읽습니다. 일부 분석에는 NumPy 또는 SciPy가 필요합니다. [고정 카메라에 노트를 투영](ko/beat-saber-mapping/references/stage-readability.md#잘라낸-영상과-노트를-합칠-때)할 때는 FFmpeg, NumPy, Pillow를 사용합니다. 음원, 플레이용 채보, 게임 파일, 모드와 개인 자료는 포함하지 않습니다. 맵을 공개할 때는 원본 소재에 대한 권한을 확인하고 채보 생성에 AI를 사용했다면 해당 항목을 표시하세요.
 
 Terminology follows the [BSMG glossary](https://bsmg.wiki/mapping/glossary.html), [mapping guides](https://bsmg.wiki/mapping/) and [beatmap format](https://bsmg.wiki/mapping/map-format/beatmap.html). See [SongCore](https://github.com/Kylemc1413/SongCore) for custom labels and [BeatSaver’s terms](https://beatsaver.com/policy/tos) for uploads. This community project is maintained by dpxl.

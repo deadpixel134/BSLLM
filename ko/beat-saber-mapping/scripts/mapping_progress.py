@@ -37,15 +37,17 @@ def review_stamp(row, role):
 def atomic(path, record):
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(record, indent=2, ensure_ascii=False, allow_nan=False)
-    with NamedTemporaryFile("w", dir=path.parent, encoding="utf-8", delete=False) as f:
-        tmp = Path(f.name)
-        f.write(payload + "\n")
-        f.flush()
-        os.fsync(f.fileno())
+    tmp = None
     try:
+        with NamedTemporaryFile("w", dir=path.parent, encoding="utf-8", delete=False) as f:
+            tmp = Path(f.name)
+            f.write(payload + "\n")
+            f.flush()
+            os.fsync(f.fileno())
         tmp.replace(path)
     finally:
-        tmp.unlink(missing_ok=True)
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
 
 
 class Progress:
@@ -104,7 +106,7 @@ class Progress:
                 if other.get("state") != "ready" or saved["parents"].get(parent) != req.fingerprint(other):
                     reasons.append(parent)
             if reasons:
-                saved.update(state="stale", recheck=reasons)
+                saved.update(recordedState=saved["state"], state="stale", recheck=reasons)
             self.states[role] = saved
         self.identity = source
 

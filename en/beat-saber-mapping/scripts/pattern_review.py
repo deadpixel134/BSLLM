@@ -1,5 +1,8 @@
 """Screen the packaged movements, not the requested ratings. Findings prompt an audible review."""
+from bisect import bisect_right
 from collections import defaultdict
+import math
+from zipfile import ZipFile
 from itertools import combinations
 
 if __package__:
@@ -18,6 +21,38 @@ def notes(data, name):
         yield beat, hand, x, y, cut
 
 
+def control_warnings(arcs, grid):
+    """Report guide paths that need an editor. Deliberate unattached arcs can be valid."""
+    times, spans, flags = defaultdict(list), defaultdict(list), defaultdict(list)
+    for b, h, *_ in sorted(grid):
+        times[h].append(b)
+    opposite = (1, 0, 3, 2, 7, 6, 5, 4)
+    for i, s in enumerate(arcs):
+        h, b, end = s.get("c", 0), s.get("b", 0), s.get("tb", 0)
+        if end > b:
+            keys = times[h]
+            j = bisect_right(keys, b)
+            if j < len(keys) and keys[j] < end:
+                flags["interveningNote"].append(i)
+            spans[h].append((b, end, i))
+        if any(type(v) not in (float, int) or not math.isfinite(v) or v < 0
+               for v in (s.get("mu", 1), s.get("tmu", 1))):
+            flags["multiplier"].append(i)
+        mode, d, tc = s.get("m", 0), s.get("d", 0), s.get("tc", 0)
+        if (type(mode) is not int or mode not in (0, 1, 2)
+                or mode and (s.get("x", 0) != s.get("tx", 0) or type(d) is not int
+                             or d not in range(8) or tc not in (d, opposite[d]))):
+            flags["midAnchor"].append(i)
+    for line in spans.values():
+        furthest, prev = -math.inf, None
+        for b, end, i in sorted(line):
+            if b < furthest:
+                flags["overlap"].extend((prev, i))
+            if end > furthest:
+                furthest, prev = end, i
+    return {key: sorted(set(ids)) for key, ids in flags.items()}
+
+
 def guides(data, grid):
     if not str(data.get("version", "")).startswith("3."):
         return {"count": len(data.get("arcs", data.get("_sliders", []))), "anchors": "manual"}
@@ -30,7 +65,11 @@ def guides(data, grid):
         tail = (end, s.get("c", 0), s.get("tx", 0), s.get("ty", 0), s.get("tc", 0))
         if end <= b or start not in actual or tail not in actual:
             broken.append(i)
-    return {"count": len(arcs), "matched": len(arcs)-len(broken), "inspect": broken[:6]}
+    result = {"count": len(arcs), "matched": len(arcs)-len(broken), "inspect": broken[:6]}
+    warnings = control_warnings(arcs, grid) if arcs else {}
+    if warnings:
+        result["review"] = warnings
+    return result
 
 
 def movements(data, info, timing, name):
@@ -84,3 +123,61 @@ def inspect(z, files, info):
             pairs.append(dict(files=[a, b], attackCoverage=[round(both/len(s), 4) for s in (first, second)],
                               sameCuts=grids[a] == grids[b]))
     return dict(files=result, comparisons=pairs), {k: set(v) for k, v in coverage.items()}
+
+
+def attack_rows(data, name):
+    """Group a simultaneous swing before comparing it to another attack."""
+    rows = defaultdict(list)
+    for beat, color, raw in charts.playable_notes(data, name):
+        fields = (raw.get("_lineIndex", raw.get("x", 0)), raw.get("_lineLayer", raw.get("y", 0)),
+                  raw.get("_cutDirection", raw.get("d", 0)), raw.get("a", 0))
+        if any(type(x) not in (int, float) or not math.isfinite(x) for x in fields):
+            return None
+        rows[beat].append((color, *fields))
+    return {t: tuple(sorted(rows[t])) for t in sorted(rows)}
+
+
+def shared_passages(entries):
+    """Sample matching base cuts. Compare whole attacks, including all simultaneous blocks."""
+    index = defaultdict(dict)
+    songs, results = {}, {}
+    window = 12
+    for label, recording, path in entries:
+        if label in songs:
+            raise ValueError("Duplicate comparison label")
+        songs[label] = recording
+        groups, counts = {}, {}
+        with ZipFile(path) as z:
+            files = charts.map_files(z)
+            info = parse(z.read(files["info.dat"]), "Info.dat")
+            for _, _, _, name, _ in charts.bindings(info):
+                rows = attack_rows(parse(z.read(files[name.casefold()]), name), name)
+                if rows is None:
+                    counts[name] = None
+                    continue
+                groups[name] = rows
+                times = list(rows)
+                counts[name] = max(0, len(times)-window+1)
+                for start in range(counts[name]):
+                    chunk = times[start:start+window]
+                    key = tuple((round((t-chunk[0])*48), rows[t]) for t in chunk)
+                    index[key].setdefault(label, dict(song=label, chart=name, firstBeat=chunk[0],
+                                                       lastBeat=chunk[-1]))
+        pairs = []
+        for a, b in combinations(groups, 2):
+            left, right = groups[a], groups[b]
+            common = left.keys() & right.keys()
+            pairs.append(dict(files=[a, b], sharedTimes=len(common),
+                              sameBlocksAtTime=sum(left[t] == right[t] for t in common)))
+        results[label] = dict(windows=counts, pairs=pairs)
+    shared, seen = [], set()
+    def breadth(group):
+        return len({songs[k] for k in group})
+    for group in sorted((g for g in index.values() if len(g) > 1), key=breadth, reverse=True):
+        if breadth(group) < 2 or all((k, v["chart"]) in seen for k, v in group.items()):
+            continue
+        seen.update((k, v["chart"]) for k, v in group.items())
+        shared.append(list(group.values()))
+    return dict(attackCount=window, charts=results, shared=shared,
+                scope="Selected matches only. Static grid and angles at 1/48 beat resolution. "
+                      "Listen again for phrasing, tempo, arcs, transforms and whether the match fits.")

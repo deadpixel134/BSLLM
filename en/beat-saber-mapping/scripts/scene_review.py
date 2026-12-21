@@ -235,11 +235,112 @@ def verify(path, archive, files, info, row):
     return findings
 
 
+def motion_windows(*sources):
+    """Find sequences of ensemble movements despite different scenery and track names."""
+    groups = defaultdict(dict)
+    for chart in sources:
+        custom = chart.get("customData") or chart.get("_customData") or {}
+        for event in custom.get("customEvents", custom.get("_customEvents", [])):
+            if event.get("t", event.get("_type")) != "AnimateTrack":
+                continue
+            data = event.get("d") or event.get("_data") or {}
+            start = event.get("b", event.get("_time"))
+            span = data.get("duration", data.get("_duration"))
+            tags = names(data.get("track", data.get("_track")))
+            if len(tags) != 1 or not number(start) or not number(span) or span <= 0:
+                continue
+            for name in ("position", "offsetPosition", "_position"):
+                line = data.get(name)
+                if not isinstance(line, list) or len(line) < 3:
+                    continue
+                if not all(isinstance(k, list) and len(k) >= 4 and all(map(number, k[:4])) for k in line):
+                    continue
+                groups[round(start+span, 3), name.lstrip("_"), len(line)][tags[0]] = (start, line)
+
+    streams = defaultdict(list)
+    for (_, prop, count), group in sorted(groups.items()):
+        if len(group) < 3:
+            continue
+        start = min(t for t, _ in group.values())
+        for axis in range(3):
+            centers = [sum(line[j][axis] for _, line in group.values())/len(group) for j in range(count)]
+            steps = [b-a for a, b in zip(centers, centers[1:])]
+            peak = max(map(abs, steps))
+            if peak < .25:
+                continue
+            # Normalise distance and horizontal reflections. Keep the changes of direction and depth.
+            sign = -1 if axis == 0 and max(steps, key=abs) < 0 else 1
+            profile = tuple(round(8*sign*(x/peak)) for x in steps)
+            if sum(bool(v) for v in profile) >= 2:
+                streams[prop, "xyz"[axis]].append((start, profile))
+
+    for kind, chain in streams.items():
+        chain.sort()
+        for i in range(len(chain)-5):
+            block = chain[i:i+6]
+            pattern = tuple(line for _, line in block)
+            if len(set(pattern)) > 1 and len({t for t, _ in block}) == len(block):
+                yield (kind, pattern), [t for t, _ in block]
+
+
+def shared_motion(entries):
+    """Return representative common runs across recordings. Nothing here assigns an artistic grade."""
+    coverage, matches, tracks = {}, defaultdict(dict), {}
+    for label, recording, path in entries:
+        require(label not in coverage, f"Duplicate comparison input {label}")
+        coverage[label] = {}
+        tracks[label] = recording
+        cache = {}
+        with ZipFile(path) as z:
+            files = chart_checks.map_files(z)
+            info = parse(z.read(files["info.dat"]), "Info.dat")
+            for _, _, _, name, entry in chart_checks.bindings(info):
+                data = [parse(z.read(files[name.casefold()]), name)]
+                light = entry.get("lightshowDataFilename")
+                if light:
+                    data.append(parse(z.read(files[light.casefold()]), light))
+                events = [q.get("customData") or q.get("_customData") or {} for q in data]
+                stamp = hashlib.sha256(json.dumps(events, separators=(",", ":")).encode()).digest()
+                if stamp not in cache:
+                    cache[stamp] = list(motion_windows(*data))
+                coverage[label][name] = len(cache[stamp])
+                for key, beats in cache[stamp]:
+                    found = matches[key].setdefault(label, dict(song=label, chart=name, beats=beats, occurrences=0))
+                    if found["chart"] == name:
+                        found["occurrences"] += 1
+
+    # Prefer the most widespread runs. Show the first time of each movement for listening.
+    def breadth(pair):
+        return len({tracks[k] for k in pair[1]})
+
+    seen, samples = set(), []
+    for (kind, pattern), group in sorted(matches.items(), key=breadth, reverse=True):
+        if len({tracks[k] for k in group}) < 2 or all((kind, k) in seen for k in group):
+            continue
+        seen.update((kind, k) for k in group)
+        samples.append(dict(property=kind[0], axis=kind[1], steps=pattern, examples=list(group.values())))
+    return dict(windows=coverage, shared=samples,
+                scope="Review matching movement in context. Position keys only. Zero windows give no evidence.")
+
+
 def main():
     p = argparse.ArgumentParser(description="Inspect supported animated outlines in a finished ZIP")
     p.add_argument("zip", type=Path)
+    p.add_argument("--compare", nargs="+", type=Path, help="Compare ensemble motion before approval")
     args = p.parse_args()
     try:
+        if args.compare:
+            items = []
+            for path in [args.zip, *args.compare]:
+                with ZipFile(path) as z:
+                    files = chart_checks.map_files(z)
+                    info = parse(z.read(files["info.dat"]), "Info.dat")
+                    audio = info.get("_songFilename") or (info.get("audio") or {}).get("songFilename")
+                    require(filled(audio), "Missing song audio")
+                    with z.open(files[audio.casefold()]) as stream:
+                        items.append((str(path), hashlib.file_digest(stream, "sha256").hexdigest(), path))
+            print(json.dumps(shared_motion(items), ensure_ascii=False, indent=2))
+            return
         with ZipFile(args.zip) as z:
             files = chart_checks.map_files(z)
             info = parse(z.read(files["info.dat"]), "Info.dat")
