@@ -6,7 +6,13 @@ For a new stage or major redesign, begin the [stage review](stage-review.md). Li
 
 ## Compare Cinema and original staging
 
-Compare treatments of the same phrase. Cinema alone might carry a skyline shot. Chroma could add a pulse if the shot holds through a drum accent. If the video omits a verse, use its palette as a reference and create a skyline in Vivify for the full track. A plain light sweep may work best when the footage competes with the notes. Assign each effect a musical or visual role. Choose by readability and fit, without ranking mods, scoring them or setting quotas. Verify the environment and available mods.
+Compare playback, a reinterpretation of the footage and an audio-led stage for the same phrase. Assign each effect a musical or visual role. Choose by readability and fit, without ranking mods, scoring them or setting quotas.
+
+**Keep the current setup when the musical accents and intended scene come through clearly.** Deliberate pauses and open space can carry a phrase. Avoid judging quality by mod count or effect complexity.
+
+Add a mod only when the current setup struggles to convey a particular sound or scene. Switch tools if another conveys the same idea more clearly. Trim effects that duplicate a role or split attention in that passage. Remove a mod only if no other passage or difficulty still needs it.
+
+Cinema alone might carry a skyline shot. Chroma could add a pulse if the shot holds through a separate drum accent. If the video omits a verse, use its palette to build a skyline with Vivify and Noodle Extensions. A plain light sweep may work best when the footage competes with the notes. Verify the environment and available mods.
 
 | Approach | A useful first test |
 | --- | --- |
