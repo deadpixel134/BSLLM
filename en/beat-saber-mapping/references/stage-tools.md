@@ -4,11 +4,16 @@ Run commands from the directory containing SKILL.md, preferably with Python 3.12
 
 | Task | Additional requirements |
 | --- | --- |
-| [Stage decisions](stage-review.md), [layout and export](stage-scene.md), SVG, environment inspection, [variant inventory](stage-readability.md), chart checks | Python standard library |
+| [Stage decisions](stage-review.md) without downloads, [layout and export](stage-scene.md), SVG, environment inspection, [variant inventory](stage-readability.md), chart checks | Python standard library |
+| Unattended video acquisition | yt-dlp executable or Python module (`yt_dlp`), ffprobe on PATH or via `FFPROBE`, FFmpeg for merging separate streams |
 | [Practice Lightshow](../scripts/stage_demo.py) and [audio level](audio-levels.md) | FFmpeg on PATH or the `FFMPEG` environment variable. Use a build with libvorbis for encoding and ebur128 for measurement. |
 | [Projection](../scripts/stage_sight.py), caption sampling, motion reviews, `stage_variants --span` | NumPy |
 | [Local video alignment](../scripts/stage_sync.py), `map_loudness --compare` | FFmpeg, NumPy and SciPy |
 | [Map installation](install.md) | Windows and an explicitly selected game directory |
+
+## Fetch assigned references
+
+For unattended production, prepare the [source list](stage-review.md) and run `python -B scripts/stage_review.py DIR --init --unattended` before listening. Use `python -B scripts/stage_review.py DIR --fetch` for retries. The [media helper](../scripts/stage_media.py) uses ffprobe to check for a timed video stream and audio. Watch the footage to confirm the content. The helper reuses verified downloads and attached local files. Downloads go in `stage-media` beside the ZIP directory. With `DIR` set to `project/dist`, look in `project/stage-media`.
 
 ## Try an original 18-second exercise
 
