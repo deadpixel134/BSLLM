@@ -1,12 +1,17 @@
 # Stage direction from the player's view
 
-## Choose the rendering method
+## Describe the scene before choosing mods
 
-Look for a visual motif in the recording, artwork or reference video. Describe how it enters, what sound changes it and how it leaves. Confirm the actual environment and the player's available mods before promising a result.
+For a new stage or major redesign, begin the [stage review](stage-review.md). Listen to the chosen recording. Watch the actual music video, lyric video or visualizer when available. Locate a shot by timestamp and compare its musical cue with the map audio. Check for missing verses, a changed intro or a different ending. Describe what the player should see, what sound changes it and how it leaves.
+
+## Compare Cinema and original staging
+
+Compare treatments of the same phrase. Cinema alone might carry a skyline shot. Chroma could add a pulse if the shot holds through a drum accent. If the video omits a verse, use its palette as a reference and create a skyline in Vivify for the full track. A plain light sweep may work best when the footage competes with the notes. Assign each effect a musical or visual role. Choose by readability and fit, without ranking mods, scoring them or setting quotas. Verify the environment and available mods.
 
 | Approach | A useful first test |
 | --- | --- |
 | Environment lights | Assign the kick to a short response, sustain the lead color and leave space before the next downbeat. Check the actual event groups for this environment. |
+| Cinema | Compare the footage and map audio near the start, middle and end. Check that the subject stays legible behind the notes and the scene still works without playback. |
 | Chroma | Recolor or duplicate a verified object. Confirm the lookup matches the intended object count. Inspect materials, bloom and the player's graphics settings. |
 | Noodle Extensions | Animate distinct fake objects and tracks in a small phrase. Confirm interaction flags, lifetime, coordinates and dissolve at real speed. |
 | Vivify | Verify the supported game and platform, asset bundle, checksums, materials, shader passes and cleanup. Measure loading and frame time on the intended hardware. |

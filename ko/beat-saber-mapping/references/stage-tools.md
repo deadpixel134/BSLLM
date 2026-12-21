@@ -4,7 +4,7 @@
 
 ## 실행에 필요한 것
 
-Python 3.12 이상을 권장해. [기본 배치와 SVG 미리보기](stage-focus.md#일반-python으로-시작하기), 환경 구조 검사와 [판본별 점프 확인](../scripts/stage_variants.py)은 파이썬 표준 라이브러리로 실행해. 헤드셋이나 별도 XR 도구가 없어도 돼. 필요한 단계에서만 다음 의존성을 확인해.
+Python 3.12 이상을 권장해. [곡별 무대 검토](stage-review.md), [기본 배치와 SVG 미리보기](stage-focus.md#일반-python으로-시작하기), 환경 구조 검사와 [판본별 점프 확인](../scripts/stage_variants.py)은 파이썬 표준 라이브러리로 실행해. 헤드셋이나 별도 XR 도구가 없어도 돼. 필요한 단계에서만 다음 의존성을 확인해.
 
 - 연습 장면 생성과 [음량 측정·출력](audio-levels.md)은 PATH나 `FFMPEG` 환경 변수로 FFmpeg를 찾아. 인코딩은 libvorbis, 음량 측정은 ebur128을 지원하는 빌드를 써.
 - `stage_sight`, `stage_readability`, 가사 동작·전환 검사와 `stage_variants --span`에는 NumPy가 필요해.

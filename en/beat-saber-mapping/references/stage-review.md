@@ -1,0 +1,66 @@
+# From the music and video to a stage decision
+
+Use this review for a new stage or a major redesign. For advice alone, explain the observations and choice in the response. Preserve the existing stage on unrelated edits. When the user delegates recommendations, skip the preference questions and still analyze each song.
+
+## Describe a moment, then choose the tools
+
+Keep the map recording, video edit and alternate sources distinct. Follow [source permissions](arrangement.md). Delegating a choice gives no additional permission to download, install tools, bundle footage or publish. In unattended work, defer unavailable optional footage and continue with authorized material.
+
+Listen through the recording and watch the available footage. Revisit transitions and compare the first and final repetitions. Identify the sound, gesture, change of color or cut, and locate them on both clocks. A title or thumbnail cannot establish what happens in the scene. If asked to plan from supplied observations alone, credit the observer in `scene` and identify the limits. Check the actual edit before confirming playback. Before naming a mod, describe what the player should perceive while facing forward.
+
+Compare direct playback, an original interpretation of the footage and an audio-led stage for the **same phrase**. Respect explicit choices. Use judgment without scores, quotas or priority based on the presence or type of video. A reviewed batch can use no Cinema at all.
+
+| Evidence | Compare |
+| --- | --- |
+| Musical relationship | Does the peak of a gesture or cut carry the accent? Could the instrumentation guide it better? |
+| Unique expression | What would be lost from a face, story, dance or graphic style if only color and rhythm survived? |
+| Space | Can the horizon or movement continue into the stage? Is depth itself the main idea? |
+| Attention | Can the player read the subject, approaching notes and HUD together? Look for small captions, duplicated lyrics and fast cuts. |
+| Roles | Give each layer a sound, a location and a time to recede. Remove layers that compete with the focus. |
+| Alignment | Check lead-in, dialogue, missing verses, speed changes and the boundaries of any constant offset against the final audio. |
+
+A held expression may work with Cinema and restrained lighting. Chroma can carry a cut's color into the sides on a separate drum fill. Noodle Extensions can continue a gesture beyond the screen using non-playable props. A changing horizon might benefit from Vivify scenery with Noodle movement. Add Chroma if a distinct accent calls for it. Compare a simpler version. A short edit can lend its colors to a full-length lightshow without playing the footage.
+
+Check the chosen [stage combination](stage.md) in the target environment. Inspect screen size, placement, depth, lighting, stereo legibility and frame time. Keep Cinema optional for players and preserve the musical cues without video. State what still needs a runtime check.
+
+## Compare each decision with the request
+
+For production, create `stage-sources.json` directly from the original brief in a dedicated folder for the individual map ZIPs. Reconcile IDs, counts, separate links and explicit exclusions before building. Deriving the list from finished ZIPs can hide missing songs.
+
+```json
+{
+  "1": {"audio":"full-mix", "kind":"mv", "video":"short-cut", "zip":"01.zip"},
+  "2": {"audio":"track-b", "kind":"audio", "video":null, "zip":"02.zip"},
+  "3": {"exclude":"User requested the existing map be left alone"}
+}
+```
+
+- Use `mv`, `lyrics`, `visualizer`, `live` or `other` with a primary video ID, URL or filename. Keep additional links and version notes in the same entry. Reserve `"kind":"audio"` and `"video":null` for songs with no video source. Set `zip` to the planned filename. Use `"required":true` only when the user explicitly requires direct playback in the delivery.
+- From the skill folder run `python -B scripts/stage_review.py DIR --init`. Replace `DIR` with the dedicated folder. This creates `stage-review.json` once. Keep each generated `source` value. Preserve prior records when sources change and recheck the affected songs against a fresh roster.
+- After analysis fill in `decision`, `stage` (scene and roles), and `reason` on every row. For observed videos (`use`, `reference` or `skip`) also record `at` (video seconds), `scene` (what happened and the corresponding audio cue and time), `edit` (`same`, `different` or `excerpt`) and `comparison` (how playback compares with another treatment).
+
+| Decision | Evidence |
+| --- | --- |
+| `use` | Identify what playback preserves, a no-video `fallback` and the sync evidence below. |
+| `reference` | Describe the observed motif translated into original effects. |
+| `skip` | Explain why a stage independent of the footage works better. |
+| `na` | Use the music as evidence when there is no video source. |
+| `defer` | Give a concrete `blocker` and a no-video `fallback`. An inaccessible video still has a source. Resolve required playback before delivery. |
+| `pending` | An unanswered decision stops plan and delivery checks. |
+
+For the first entry, keep `source` and add fields like these.
+
+```json
+{
+  "at":43, "scene":"I saw the horizon turn amber on the cymbal at 45 seconds in the audio.",
+  "edit":"different", "comparison":"The cut jumps to credits. Lights can follow the later choruses.",
+  "decision":"reference", "stage":"Chroma opens an amber wash to the sides on each cymbal.",
+  "reason":"Keep the color change and follow the full recording."
+}
+```
+
+For `use`, record at least the start, middle and end of the playback section in `sync` as pairs of map seconds and video seconds. For `[[2,0],[32,30],[62,60]]`, `offsetMs` is `-2000`. The checker flags normal-speed pairs more than 100 ms from the planned offset. Inspect [transitions between samples](stage-tools.md#align-the-source-and-check-the-exported-stage) yourself. Resolve different edits before playback. For an aligned excerpt set `edit` to `excerpt` and use `coverage` to document boundaries and treatment of the remaining music.
+
+1. Run [the checker](../scripts/stage_review.py) with `python -B scripts/stage_review.py DIR` before implementation. Resolve missing, duplicate, stale or unanswered entries.
+2. Run `python -B scripts/stage_review.py DIR --final` on the delivered ZIPs, including ZIP-only jobs. Keep both review files outside the archives. Only `use` carries a root [cinema-video.json](https://github.com/Kevga/BeatSaberCinema#basic-settings) with the chosen `videoID` or `videoUrl` and `offset` in ms. For authorized local-only video, match `videoFile` to the included file. Keep footage out of public uploads.
+3. Correct failures and run the checks again before [installing with --stage-review](install.md). Reconcile song counts and report IDs, reasons, unresolved checks and alternatives. The tool checks records and packaging. It cannot establish that someone watched the footage, made a sound artistic choice or verified the game in motion.

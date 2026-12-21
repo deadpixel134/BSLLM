@@ -19,6 +19,12 @@ A Codex skill for creating and reviewing Beat Saber custom maps. Plan how the pl
 
 ZIP 하나만 받아 SHA-256을 확인하세요. 두 판의 스킬 이름과 도구는 같고 영어판은 참고 내용을 간추렸습니다. 압축 안의 `beat-saber-mapping` 폴더를 Codex 스킬 경로에 넣으세요. 직접 수정한 기존 버전은 따로 보관하세요. 스킬이 보이지 않으면 Codex를 다시 시작하세요. Python 3.12 이상을 권장합니다. 게임에 직접 설치할 때만 Windows와 실제 게임 경로가 필요합니다.
 
+## Review each stage · 곡별 무대 검토
+
+For a new stage or major redesign, listen to the track and study any video before choosing between Cinema playback, original effects or a mix of both. The [stage review](en/beat-saber-mapping/references/stage-review.md) checks the plan against the original song list and exported ZIPs. Use `--stage-review` when installing these maps. Volume-only edits and imports with unchanged stages keep their usual workflow.
+
+무대를 새로 만들거나 크게 바꿀 때는 음원을 듣고 관련 영상을 분석한 뒤 Cinema로 영상을 재생할지, 효과를 직접 만들지, 둘을 조합할지 정합니다. [곡별 무대 검토](ko/beat-saber-mapping/references/stage-review.md)에서 처음 요청한 곡 목록과 완성된 ZIP을 연출 계획과 대조합니다. 이 맵을 설치할 때는 `--stage-review`를 붙이세요. 음량만 조정하거나 기존 무대를 그대로 가져올 때는 종전 절차를 유지합니다.
+
 ## Preview a stage · 무대 미리보기
 
 From the extracted skill folder, run the commands below. Open `focus.svg` in a browser. At beat 33, compare the two props with the HUD. At 34.6 and 35, follow the rays back toward the center. Use a fresh filename each time.
@@ -52,8 +58,8 @@ The preview is a geometric diagram. The two read-only inspections return `enviro
 
 ## What ships · 배포 범위
 
-Each edition includes 25 command-line tools, six Python helpers, example inputs, a stage preset, observations on 100 public BeatSaver maps and 22 Tech comparisons. Some optional tasks use FFmpeg, NumPy or SciPy. No recordings, playable maps, game files, plugins or personal libraries are bundled. Verify the result with the intended game and mod versions.
+Each edition includes 26 command-line tools, six Python helpers, example inputs, a stage preset, observations on 100 public BeatSaver maps and 22 Tech comparisons. Some optional tasks use FFmpeg, NumPy or SciPy. No recordings, playable maps, game files, plugins or personal libraries are bundled. Verify the result with the intended game and mod versions.
 
-각 언어판에 명령줄 도구 25개와 Python 보조 모듈 6개, 예시와 무대 프리셋, 공개 맵 100개의 관찰 자료와 Tech 비교 22건을 담았습니다. 일부 기능에는 FFmpeg, NumPy 또는 SciPy가 필요합니다. 음원, 플레이용 채보, 게임 파일, 모드와 개인 자료는 포함하지 않습니다. 맵을 공개할 때는 원본 소재에 대한 권한을 확인하고 채보 생성에 AI를 사용했다면 해당 항목을 표시하세요.
+각 언어판에 명령줄 도구 26개와 Python 보조 모듈 6개, 예시와 무대 프리셋, 공개 맵 100개의 관찰 자료와 Tech 비교 22건을 담았습니다. 일부 기능에는 FFmpeg, NumPy 또는 SciPy가 필요합니다. 음원, 플레이용 채보, 게임 파일, 모드와 개인 자료는 포함하지 않습니다. 맵을 공개할 때는 원본 소재에 대한 권한을 확인하고 채보 생성에 AI를 사용했다면 해당 항목을 표시하세요.
 
 Terminology follows the [BSMG glossary](https://bsmg.wiki/mapping/glossary.html), [mapping guides](https://bsmg.wiki/mapping/) and [beatmap format](https://bsmg.wiki/mapping/map-format/beatmap.html). See [SongCore](https://github.com/Kylemc1413/SongCore) for custom labels and [BeatSaver’s terms](https://beatsaver.com/policy/tos) for uploads. This community project is maintained by dpxl.
