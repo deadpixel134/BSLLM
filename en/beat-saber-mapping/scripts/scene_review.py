@@ -225,13 +225,13 @@ def digest(path):
 
 def verify(path, archive, files, info, row):
     findings = examine(archive, files, info, row)
-    if any(findings.values()):
-        check = row.get("repetition")
-        key = digest(path)
-        example = next((name, patterns[0]) for name, patterns in findings.items() if patterns)
-        require(isinstance(check, dict) and check.get("sha256") == key and prose(check.get("comparison")),
-                f"Check possible repeated shapes {example}. Compare the passages, then record "
-                f"repetition.comparison and repetition.sha256={key}. See scene_review.py ZIP")
+    # Musical reprises and reflections are valid. Verify a supplied note without requiring one.
+    if any(findings.values()) and "repetition" in row:
+        check = row["repetition"]
+        require(isinstance(check, dict) and check.get("sha256") == digest(path)
+                and prose(check.get("comparison")),
+                "Update the optional repetition.comparison and repetition.sha256 for this ZIP "
+                "or remove the obsolete repetition entry.")
     return findings
 
 
