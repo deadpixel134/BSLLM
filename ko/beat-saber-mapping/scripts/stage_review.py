@@ -460,6 +460,28 @@ def for_install(package, requested, *, existing_map=False, chart_review=None):
     return check(folder, final=True, package=package)
 
 
+def brief_result(result):
+    """Condense completed checks for display only. Keep the editable form intact."""
+    out = {k: v for k, v in result.items() if k not in ("variants", "movement", "motion", "passages")}
+    if "review" in result:
+        out["charts"] = []
+        details = result["movement"]["files"]
+        for item in result["variants"]:
+            chart = {k: item[k] for k in ("file", "notes") if k in item}
+            chart["repeatGroups"] = len(item.get("repeatCandidates", ()))
+            flow = details.get(item["file"], {})
+            chart.update({k: flow[k] for k in ("clock", "longest", "denseWindow") if k in flow})
+            out["charts"].append(chart)
+    elif "variants" in result:
+        out["repeatGroups"] = {song: count for song, variants in result["variants"].items()
+                               if (count := sum(len(v.get("repeatCandidates", ())) for v in variants))}
+    for key in ("motion", "passages"):
+        if key in result:
+            groups = result[key]["shared"]
+            out[key] = {"sampleGroups": len(groups), "first": groups[:1]}
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path, help="Directory for the request, roster and review")
@@ -481,7 +503,10 @@ def main():
     group.add_argument("--exclude", nargs="+")
     group.add_argument("--variants", nargs="+")
     group.add_argument("--forbid-downloads", action="store_true")
+    parser.add_argument("--brief", action="store_true", help="Compact plan, inspection, comparison or final output")
     args = parser.parse_args()
+    if args.brief and (args.capture or args.init or args.refresh or args.fetch or args.editions):
+        parser.error("--brief supports the plan, --inspect, --compare and --final")
     if args.unattended and not (args.init or args.refresh):
         parser.error("Use --unattended with --init or --refresh. Use --fetch to retry")
     if args.packages and not (args.final or args.inspect):
@@ -508,7 +533,10 @@ def main():
             result = compare_folders([args.folder, *args.compare])
         else:
             result = check(args.folder, final=args.final, packages=args.packages)
-        print(json.dumps(result, indent=2, ensure_ascii=False))
+        if args.brief:
+            print(json.dumps(brief_result(result), ensure_ascii=False, separators=(",", ":")))
+        else:
+            print(json.dumps(result, indent=2, ensure_ascii=False))
     except (OSError, ValueError, OverflowError, KeyError, TypeError, BadZipFile) as error:
         parser.error(str(error))
 
