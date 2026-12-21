@@ -180,6 +180,12 @@ class Progress:
         return {k: self.states.get(k, {"state": "missing"}) for k in order}
 
 
+def brief_status(status):
+    """Keep recovery instructions and stale evidence without duplicating file manifests."""
+    fields = ("state", "recordedState", "agent", "next", "recheck")
+    return {role: {k: step[k] for k in fields if k in step} for role, step in status.items()}
+
+
 def main():
     p = argparse.ArgumentParser(description="Read or save local per-song handoffs outside the map ZIP")
     p.add_argument("folder", type=Path)
@@ -191,6 +197,7 @@ def main():
     p.add_argument("--file", type=Path, action="append", default=[])
     p.add_argument("--roles", nargs="+", choices=("chart", "stage"))
     p.add_argument("--reopen", action="store_true")
+    p.add_argument("--brief", action="store_true", help="Show states, agents, next actions and recheck reasons")
     args = p.parse_args()
     try:
         if args.save:
@@ -204,8 +211,9 @@ def main():
             if args.save:
                 work.save(args.save, args.state, args.next, args.file,
                           roles=args.roles, agent=args.agent, reopen=args.reopen)
-            result[key] = work.status()
-        print(json.dumps(result, ensure_ascii=False, indent=2))
+            status = work.status()
+            result[key] = brief_status(status) if args.brief else status
+        print(json.dumps(result, ensure_ascii=False, indent=None if args.brief else 2))
     except (ValueError, KeyError, OSError, TypeError, OverflowError, BadZipFile) as error:
         p.error(str(error))
 

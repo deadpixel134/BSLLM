@@ -241,6 +241,32 @@ class Cases(Fixture):
         save(self.review, rows)
         self.assertIn("missing scene evidence", self.cli("--final", ok=False))
 
+    def test_brief_keeps_the_review_and_does_not_skip_checks(self):
+        self.start()
+        build(self.root / "7.zip")
+        build(self.root / "1.zip", edit=lambda *args: movement(*args, repeats=7))
+        judge(self, keys=["1"])
+        full = self.cli("--inspect", "1")
+        short = self.cli("--inspect", "1", "--brief")
+        self.assertEqual(short["review"], full["review"])
+        self.assertEqual(short["saveAs"], full["saveAs"])
+        self.assertEqual(short["charts"][0]["repeatGroups"], len(full["variants"][0]["repeatCandidates"]))
+        self.assertNotIn("variants", short)
+        self.cli("--final", "--brief", ok=False)
+        judge(self, keys=["7"])
+        done = self.cli("--final", "--brief")
+        self.assertEqual(done["phase"], "final")
+        self.assertGreater(done["repeatGroups"]["1"], 0)
+        self.assertIn("passages", done)
+        self.assertNotIn("variants", done)
+
+    def test_brief_status_keeps_resume_state(self):
+        status = dict(stage=dict(state="stale", recordedState="blocked", next="Check cue 9",
+                                 agent="stage", files={"large": "digest"}, recheck=["changed file"]))
+        short = self.prog.brief_status(status)["stage"]
+        self.assertEqual(short, {k: v for k, v in status["stage"].items() if k != "files"})
+        self.assertIn("files", status["stage"])
+
     def test_musical_mirrors_are_advisory_and_optional_notes_must_match(self):
         rows = self.start()
         package = self.root / "1.zip"

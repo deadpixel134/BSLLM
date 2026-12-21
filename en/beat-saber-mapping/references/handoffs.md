@@ -14,6 +14,13 @@ For a combined chart and stage build or redesign, even from one link, use a lead
 
 Use only relevant roles for limited edits, analysis, volume or single-discipline work. If capacity is limited, run the workers sequentially. Disclose unavailable delegation. If the user requires distinct agents leave the unavailable role pending. Otherwise perform separate passes with the same boundaries.
 
+## Share evidence and limit output
+
+- The lead listens to each recording in full once and shares song times. The stage worker reviews each assigned video throughout and identifies edits. The chart worker checks timing and swings. Reuse verified analysis for the same recording and edit. Listen directly to relevant phrases, gaps and discrepancies. Distinguish inherited evidence from personal observations.
+- Hand off the song ID, role, constraints, shared paths and next action instead of the full thread. Start with relevant movement and difficulty sections for charts, cues and selected mods for stage, and merge and installation for the lead. Open more only as needed.
+- Check recovery with `mapping_progress.py DIR --song 7 --brief`. Use `stage_review.py DIR --inspect 7 --brief` to keep the editable form. Add `--brief` to `--final` and `--compare` too. These run the same checks. Retrieve full details only for needed candidates or fields.
+- Read just the relevant function or failure context. Summarize long output locally, retaining errors, warnings, locations and key metrics. Share timestamps, versions and paths to existing samples. Recheck changed inputs and their dependents.
+
 ## Recover after a quota limit
 
 After [initialization](stage-review.md) record each song with [mapping_progress.py](../scripts/mapping_progress.py). Use its original ID, paths relative to the working directory and one writer per role.
