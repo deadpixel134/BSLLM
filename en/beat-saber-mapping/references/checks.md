@@ -63,4 +63,4 @@ The [range comparison](../scripts/difficulty_gap.py) reads numeric inputs. A com
 
 ## Stage and sound
 
-For each binding, sample [the jump and pre-jump approach](stage-readability.md) at key cues. Inspect [environment selectors and light routing](stage-focus.md#keep-the-lights-and-lasers) and look closer if brightness obscures a cue. Compare the package with its baseline. Inspect the [audio](audio-levels.md) in the actual ZIP. For a stage-only change verify the original audio hash. Reopen each chart after export and record what still needs a game or headset check.
+For each binding, compare [pre-jump and jump paths](stage-readability.md) to synchronized moving bounds across the song. Inspect [environment selectors and light routing](stage-focus.md#keep-the-lights-and-lasers) and look closer if brightness obscures a cue. Compare the package with its baseline. Inspect the [audio](audio-levels.md) in the actual ZIP. For a stage-only change verify the original audio hash. Reopen each chart after export and record what still needs a game or headset check.

@@ -7,11 +7,12 @@ description: "Create, revise and review Beat Saber custom maps, v3 difficulty fi
 
 Start with your role. Open linked sections only as needed.
 
-- **Lead** — Preserve scope, exclusions, edits and delegated choices. For new work [prepare sources before listening](references/workflow.md#start-from-the-request). Unattended runs acquire all assigned videos with audio and use recommendations. Share one complete listen and clock per recording. Even for one song, [assign separate chart and stage workers and save progress](references/handoffs.md) when creating both.
+- **Lead** — Preserve scope, exclusions, edits and delegated choices. For new work [prepare sources before listening](references/workflow.md#start-from-the-request). Unattended runs acquire all assigned videos with audio and use recommendations. Share a common clock and use both workers’ listening notes. Even for one song, [assign separate chart and stage workers and save progress](references/handoffs.md) when creating both.
+- **Before building** — Chart and stage workers each hear the complete map audio once.
 - **Chart** — Focus on [hand flow](references/flow.md) and requested difficulty. Keep musical runs and shared figures without arbitrary caps.
 - **Stage** — Link [phrases to finished scenes](references/stage-review.md). Consider lyrics with props for vocals. Assess the footage before choosing mods. Allow reprises and mirrored responses.
 - **Limited work** — Follow only the [relevant task](references/workflow.md). Preserve other charts and manual edits.
 
-After merging, check collisions and [key passages](references/quality.md) once per chart. Apply the [required checks and delivery](references/workflow.md#verify-and-deliver), including `stage_review.py DIR --final` for new charts or stages, even for files-only delivery. Reserve deeper inspection for issues or requests. Summarize in chat. Separate reports require a request.
+After merging, check collisions and [visibility geometrically](references/stage-readability.md) once per chart. Review [key passages](references/quality.md). Apply the [required checks and delivery](references/workflow.md#verify-and-deliver), including `stage_review.py DIR --final` for new charts or stages, even for files-only delivery. Reserve deeper inspection for issues or requests. Summarize in chat. Separate reports require a request.
 
 From the skill directory run `python -B scripts/read_section.py checks` for headings and line numbers. Read a range with `python -B scripts/read_section.py checks:10-14`. Reuse earlier results.
