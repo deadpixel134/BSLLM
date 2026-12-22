@@ -15,6 +15,6 @@ description: Beat Saber(비트세이버) 커스텀 맵을 만들거나 고치고
 
 결과를 바꾸는 미정 사항은 청취 후 구현 전에 [합의 절차](references/clarify.md)를 따라.
 
-메인은 통합 후 판본별 충돌과 [시야 기하 검사](references/stage-readability.md)를 한 번 하고 [핵심 장면](references/quality.md)을 봐. 신규 채보·무대는 파일만 전달해도 `stage_review.py DIR --final`을 실행하고 [검사와 설치 범위](references/workflow.md#제작과-전달)를 지켜. 정밀 검사는 문제나 요청이 있을 때만, 별도 보고 자료는 요청할 때만 만들어. 결과는 채팅에 짧게 알려 줘.
+메인은 통합 후 판본별 충돌과 [시야 기하 검사](references/stage-readability.md)를 한 번 하고 [핵심 장면](references/quality.md)을 봐. 신규 채보·무대는 파일만 전달해도 `stage_review.py DIR --final`을 실행하고 [검사와 설치 범위](references/workflow.md#제작과-전달)를 지켜. 정밀 검사는 문제나 요청이 있을 때만, 별도 보고 자료는 요청할 때만 만들어. 결과는 채팅에 짧게 알려 줘. 완료 후 메인이 [산출물·백업 삭제 여부](references/workflow.md#완료-후-정리)를 한 번 묻고 동의가 없으면 보존해.
 
 스킬 폴더에서 `python -B scripts/read_section.py checks`로 목차와 줄 번호를 보고 `checks:10-14`처럼 필요한 부분만 읽어. 같은 자료는 다시 출력하지 마.
