@@ -145,7 +145,7 @@ class Progress:
         outputs = list(files)
         if state == "ready" and role in ("stage", "package", "install"):
             row = req.read(self.folder, req.REVIEW)[self.song]
-            review.check_row(self.folder, self.source, row, self.stamp, self.scope)
+            review.check_row(self.folder, self.source, row, self.stamp, self.scope, complete=role == "stage")
         if state == "ready" and role in ("package", "install"):
             if self.chart_only:
                 candidates = [p for p in outputs if p.name == self.source["zip"]]

@@ -152,6 +152,100 @@ class Cases(Fixture):
         with self.assertRaises(ValueError):
             flow.cuts(chart, 12, 11)
 
+    def coverage(self, reference, placements):
+        scene = self.sr.scene_review
+        return {**scene.lyric_reference(reference), **scene.lyric_output(placements)}
+
+    def test_lyrics_follow_all_occurrences_without_retaining_text(self):
+        scene = self.sr.scene_review
+        lines = [(2, "Open the gate!"), (6, "다시 한 번"), (10, "Open the gate!")]
+        shown = [(2, "OPEN\nthe gate", "track:call"), (6, "다시 한 번", "cinema"),
+                 (10, "Open the gate", "track:call")]
+        match = self.coverage(lines, shown)
+        self.assertEqual(match["lines"], 3)
+        self.assertNotIn("gate", json.dumps(match, ensure_ascii=False).casefold())
+        self.assertNotIn("다시", json.dumps(match, ensure_ascii=False))
+        scene.check_coverage({"mode": "stage", "coverage": match}, True)
+        for bad in (shown[:2], [shown[0], (6, "다시", "cinema"), shown[2]],
+                    [shown[0], shown[1], (11, *shown[-1][1:])],
+                    [shown[0], (6, shown[0][1], "cinema"), shown[2]]):
+            with self.assertRaisesRegex(ValueError, "complete phrases"):
+                scene.check_coverage({"mode": "stage", "coverage": self.coverage(lines, bad)}, True)
+        match["cues"][-1][0] = 11
+        with self.assertRaisesRegex(ValueError, "original vocal cue"):
+            scene.check_coverage({"mode": "stage", "coverage": match}, True)
+        with self.assertRaises(ValueError):
+            scene.lyric_reference([])
+        with self.assertRaises(ValueError):
+            scene.lyric_output([(2, "Open the gate", "light:1")])
+
+    def test_lyrics_need_an_output_when_stage_becomes_ready(self):
+        rows = self.start()
+        row = rows["1"]
+        row["lyrics"] = dict(mode="stage", reason="A question is sung twice", beat=2,
+                             withWords="Letters strike the bell", withoutWords="Bell alone")
+        row["scenes"] = [dict(beat=2, sound="Voice", change="Frame opens",
+                              target="track:glyph-1", words="track:glyph-0")]
+        save(self.review, rows)
+        self.cli()
+        self.progress().save("brief", "ready", "Song checked", [self.a], agent="lead")
+        def finish():
+            self.progress().save("stage", "ready", "Merge stage", [self.c], agent="lights")
+        with self.assertRaisesRegex(ValueError, "lyrics.coverage"):
+            finish()
+        with self.assertRaisesRegex(ValueError, "lyrics.coverage"):
+            self.sr.inspect_song(self.root, "1")
+        scene = self.sr.scene_review
+        lines = [(2, "Shall we go"), (6, "Shall we go")]
+        proof = row["lyrics"]["coverage"] = scene.lyric_reference(lines)
+        save(self.review, rows)
+        self.cli()
+        with self.assertRaisesRegex(ValueError, "complete phrases"):
+            finish()
+        proof.update(scene.lyric_output([(2, "go", "track:glyph-0"), (6, "go", "track:glyph-0")]))
+        save(self.review, rows)
+        with self.assertRaisesRegex(ValueError, "complete phrases"):
+            finish()
+        proof.update(scene.lyric_output([(b, text, "track:glyph-0") for b, text in lines]))
+        save(self.review, rows)
+        finish()
+        self.assertEqual(self.progress().status()["stage"]["state"], "ready")
+
+    def test_repeated_lyrics_check_unfeatured_beat_in_every_variant(self):
+        rows = self.start()
+        lines = [(2.25, "Shall we go"), (6.25, "Shall we go")]
+        proof = self.coverage(lines, [(b, text, "track:glyph-0") for b, text in lines])
+        rows["1"].update(lyrics=dict(mode="stage", reason="A returning call", beat=2.25,
+                                     withWords="A line on the bell", withoutWords="Bell alone", coverage=proof),
+                         scenes=[dict(beat=2.25, sound="Voice", change="Frame opens",
+                                      target="track:glyph-1", words="track:glyph-0")])
+        save(self.review, rows)
+        build(self.root / "7.zip")
+        def edit(info, entries, files, missing=False):
+            for i in range(3):
+                movement(info, entries, files, part=i, repeats=1 if i == 2 and missing else 2)
+        build(self.root / "1.zip", edit=lambda *args: edit(*args, missing=True))
+        self.assertIn("chart-2.dat: missing scene evidence track:glyph-0 at beat 6.25",
+                      self.cli("--final", ok=False))
+        build(self.root / "1.zip", edit=edit)
+        judge(self)
+        self.cli("--final")
+
+    def test_video_lyrics_have_full_cues_and_need_playback(self):
+        scene = self.sr.scene_review
+        lines = [(2, "Luz del sur"), (8, "Luz del sur")]
+        proof = self.coverage(lines, [(b, text, "cinema") for b, text in lines])
+        row = dict(lyrics=dict(mode="video", reason="The screen carries the text", beat=2,
+                               withWords="Line on film", withoutWords="Empty screen", coverage=proof),
+                   scenes=[dict(beat=2, sound="Voice", change="Title opens", target="cinema", words="cinema")],
+                   development="The same singer returns", decision="use")
+        scene.plan(row, complete=True)
+        row["decision"] = "skip"
+        with self.assertRaisesRegex(ValueError, "playback"):
+            scene.plan(row, complete=True)
+        with self.assertRaises(ValueError):
+            scene.check_coverage({"mode": "omit", "coverage": proof}, True)
+
     def test_only_factual_lyric_decisions(self):
         rows = self.start()
         first = rows["1"]
@@ -194,7 +288,9 @@ class Cases(Fixture):
     def test_reading_and_main_scene_may_have_different_cues(self):
         rows = self.start()
         rows["1"].update(lyrics=dict(mode="stage", reason="Two lines from a question", beat=2.25,
-                                     withWords="Letters ring the bell", withoutWords="The bell swings"),
+                                     withWords="Letters ring the bell", withoutWords="The bell swings",
+                                     coverage=self.coverage([(2.25, "Who rang the bell")],
+                                                            [(2.25, "Who rang the bell", "track:glyph-0")])),
                          scenes=[dict(beat=2.25, sound="Phone", change="A word appears",
                                       target="track:glyph-1", words="track:glyph-0"),
                                  dict(beat=2.75, sound="Drum fill", change="Street fills with light",
@@ -226,7 +322,9 @@ class Cases(Fixture):
         rows = self.start()
         row = rows["1"]
         row.update(lyrics=dict(mode="stage", reason="Question meets the reply", beat=2.5,
-                               withWords="The door spells the reply", withoutWords="The hinge opens silently"),
+                               withWords="The door spells the reply", withoutWords="The hinge opens silently",
+                               coverage=self.coverage([(2.5, "Here I am")],
+                                                      [(2.5, "Here I am", "track:glyph-0")])),
                    scenes=[dict(beat=2.5, sound="Question", change="Frame opens",
                                 target="track:glyph-1", words="track:glyph-0")])
         save(self.review, rows)

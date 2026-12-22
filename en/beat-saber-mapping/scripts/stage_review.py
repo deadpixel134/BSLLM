@@ -226,7 +226,7 @@ def check_video_end(settings, row):
         require(end == row["endVideoAt"], "Cinema endVideoAt differs from the review")
 
 
-def check_row(folder, source, row, stamp, scope):
+def check_row(folder, source, row, stamp, scope, *, complete=False):
     automatic = scope["mode"] == "unattended"
     validate_source(row, stamp, automatic)
     video = source["kind"] != "audio"
@@ -252,7 +252,7 @@ def check_row(folder, source, row, stamp, scope):
     if footage and (choice != "defer" or automatic):
         primary, duration = observe(footage, row, automatic)
         require(filled(row.get("comparison")), "Compare playback and a stage without video for the same cue")
-    scene_review.plan(row)
+    scene_review.plan(row, complete=complete)
     if choice != "use":
         return choice
     require(primary["edit"] != "different", "Resolve edit differences before selecting playback")
@@ -358,7 +358,7 @@ def inspect_song(folder, song, packages=None):
     if packages is not None:
         require(packages.is_dir() and not folder.samefile(packages), "Keep chart-only ZIPs separate")
     row = read(folder, REVIEW)[song]
-    check_row(folder, active[song], row, stamps[song], scope)
+    check_row(folder, active[song], row, stamps[song], scope, complete=True)
     return check_package(packages or folder, active[song], row, scope, song, materials=folder, draft=True)
 
 
@@ -412,7 +412,10 @@ def check(folder, *, final=False, package=None, packages=None):
         try:
             require(key in rows, "Missing decision")
             row = rows[key]
-            decision = check_row(folder, source, row, stamps[key], scope)
+            # Existing approved packages remain verifiable. New stage saves and inspections
+            # already require full evidence. Never accept a half-written coverage record.
+            complete = final and not charts and isinstance(row.get("lyrics"), dict) and "coverage" in row["lyrics"]
+            decision = check_row(folder, source, row, stamps[key], scope, complete=complete)
             if final:
                 variants[key] = check_package(destination, source, row, scope, key, materials=folder)
             if not charts:

@@ -4,15 +4,16 @@ from collections import Counter, defaultdict
 import hashlib
 import json
 import math
+import unicodedata
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
 if __package__:
     from . import chart_checks
-    from .request_scope import filled, parse, prose, require
+    from .request_scope import filled, fingerprint, parse, prose, require
 else:
     import chart_checks
-    from request_scope import filled, parse, prose, require
+    from request_scope import filled, fingerprint, parse, prose, require
 
 
 def number(v):
@@ -27,11 +28,66 @@ def valid_target(value, text=False):
                                    (not text and kind in ("light", "group") and tag.isdecimal()))
 
 
-def plan(row):
+def lyric_reference(phrases):
+    """One (map beat, full phrase) per vocal occurrence, including reprises. Keep no text."""
+    lines = []
+    for beat, text in phrases:
+        require(number(beat) and beat >= 0 and (not lines or beat >= lines[-1][0]) and filled(text),
+                "Use the complete vocal lines in map order")
+        # Line wraps, spacing, case and punctuation can change with typography.
+        words = "".join(c for c in unicodedata.normalize("NFC", text).casefold()
+                        if not c.isspace() and not unicodedata.category(c).startswith("P"))
+        require(words, "Missing lyric text at a vocal cue")
+        lines.append([float(beat), words])
+    require(lines, "Include the first through last sung lines, with every return")
+    return dict(lines=len(lines), source=fingerprint(lines), beats=fingerprint([b for b, _ in lines]))
+
+
+def lyric_output(placements):
+    """Read (map beat, displayed phrase, target) from final placement data or verified video."""
+    cues = []
+    lines = []
+    for beat, text, target in placements:
+        require(valid_target(target, True), "Bind each displayed phrase to lettering or Cinema")
+        cues.append([beat, target])
+        lines.append((beat, text))
+    return dict(shown=lyric_reference(lines)["source"], cues=cues)
+
+
+def check_coverage(voice, complete):
+    coverage = voice.get("coverage")
+    if voice["mode"] not in ("stage", "video"):
+        require("coverage" not in voice, "Remove obsolete lyric coverage for a text-free stage")
+        return
+    # An initial concept can precede typesetting. Older approved packages retain their own proof.
+    if "coverage" not in voice and not complete:
+        return
+    require(isinstance(coverage, dict), "Set lyrics.coverage from lyric_reference and lyric_output")
+    n, source = coverage.get("lines"), coverage.get("source")
+    require(type(n) is int and n > 0 and filled(source) and len(source) == 64
+            and all(c in "0123456789abcdef" for c in source), "Use lyric_reference on the full vocal sequence")
+    if not complete and "shown" not in coverage and "cues" not in coverage:
+        return
+    cues = coverage.get("cues")
+    require(isinstance(cues, list) and len(cues) == n and coverage.get("shown") == source,
+            "Compare complete phrases in order at every vocal cue. Check for keywords or missed repeats")
+    last = -1
+    for cue in cues:
+        require(isinstance(cue, list) and len(cue) == 2 and number(cue[0]) and cue[0] >= last
+                and valid_target(cue[1], True), "Use ordered [beat, words target] lyric cues")
+        last = cue[0]
+    require(fingerprint([float(b) for b, _ in cues]) == coverage.get("beats"),
+            "Lyric targets must follow every original vocal cue")
+    require((voice["mode"] == "stage") == any(target != "cinema" for _, target in cues),
+            "Use stage for original lettering including mixed playback, video for Cinema alone")
+
+
+def plan(row, *, complete=False):
     voice = row.get("lyrics")
     require(isinstance(voice, dict) and voice.get("mode") in
             ("stage", "video", "omit", "instrumental", "uncertain") and prose(voice.get("reason")),
             "Record lyrics.mode and lyrics.reason for this recording. See references/stage-review.md")
+    check_coverage(voice, complete)
     cues = row.get("scenes")
     require(isinstance(cues, list) and cues and prose(row.get("development")),
             "Describe the scene cues and their development or intentional continuity")
@@ -46,6 +102,10 @@ def plan(row):
             words.append(cue["words"])
         if "cinema" in (cue["target"], cue.get("words")):
             require(row["decision"] == "use", "A Cinema cue needs direct playback")
+    covered = voice.get("coverage", {}).get("cues", [])
+    if covered:
+        require(row.get("decision") == "use" or all(t != "cinema" for _, t in covered),
+                "A Cinema lyric cue needs direct playback")
     mode = voice["mode"]
     if mode != "instrumental":
         sample = voice.get("beat")
@@ -56,7 +116,8 @@ def plan(row):
                 and with_text.strip().casefold() != without.strip().casefold(),
                 "Compare words with an object and a text-free option at one vocal cue. "
                 "Use lyrics.beat, withWords and withoutWords")
-    require((mode == "stage" and any(t != "cinema" for t in words)) or
+    # A mixed stage may use Cinema for the representative line and lettering later.
+    require((mode == "stage" and words and (covered or any(t != "cinema" for t in words))) or
             (mode == "video" and words and all(t == "cinema" for t in words)) or
             (mode not in ("stage", "video") and not words), "Match the lyric decision to the words cues")
 
@@ -208,12 +269,13 @@ def examine(archive, files, info, row=None):
             data.append(parse(archive.read(files[light.casefold()]), light))
         spans, patterns = timeline(*data)
         if row:
-            for cue in row["scenes"]:
-                beat = cue["beat"]
-                for target in [cue["target"]] + ([cue["words"]] if "words" in cue else []):
-                    active = "cinema-video.json" in files if target == "cinema" else any(
-                        a-.001 <= beat <= b+.001 for a, b in spans.get(target, ()))
-                    require(active, f"{name}: missing scene evidence {target} at beat {beat}")
+            evidence = [(cue["beat"], cue[key]) for cue in row["scenes"]
+                        for key in ("target", "words") if key in cue]
+            evidence.extend(row.get("lyrics", {}).get("coverage", {}).get("cues", ()))
+            for beat, target in evidence:
+                active = "cinema-video.json" in files if target == "cinema" else any(
+                    a-.001 <= beat <= b+.001 for a, b in spans.get(target, ()))
+                require(active, f"{name}: missing scene evidence {target} at beat {beat}")
         findings[name] = patterns
     return findings
 

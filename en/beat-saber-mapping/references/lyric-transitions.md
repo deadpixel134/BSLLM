@@ -1,5 +1,7 @@
 # Animate a line and its reply
 
+When using lyrics, [map every sung occurrence](stage-review.md#check-the-complete-vocal-sequence-when-showing-lyrics), including the last chorus. Keep each whole line legible even when a single word drives the prop. Treat a held vowel as one occurrence.
+
 Start with what the whole line means. Mark the exact recording, vocal onset, stable reading time and release. A complete line with no highlighted words is a valid default. Add a word accent only when it changes the meaning or role of the line **and** the delivery provides a distinct, timed cue. A line break, a long word, the first or last syllable and a spare beat are weak reasons on their own.
 
 For example, a line connecting an ending to another beginning can unfold as one thought. Keep it together through the turn. If a later chorus answers a question with a clearly isolated shout, highlight that reply during the shout. Preserve the original language. Distinguish transcribed words, plausible readings and indistinct fragments. Light, particles or a laser response can carry an uncertain sample.

@@ -98,7 +98,7 @@ If the rate differs from 1, set `playbackSpeed` in both the review and the confi
 
 ### Link the phrase to the finished scene
 
-Add the following to each stage row. For a vocal passage compare a short, confirmed line interacting with a prop against the same passage without lettering. Check the wording, delivery and reading time on this recording. Small subtitles in a video can still warrant original typography. Avoid defaulting to continuous subtitles or highlighting isolated words.
+Add the following to each stage row. Compare a complete sung line with a prop against the same passage without lettering. Use this sample to decide whether to show lyrics. If selected, [cover every line](#check-the-complete-vocal-sequence-when-showing-lyrics).
 
 ```json
 {
@@ -117,6 +117,22 @@ Add the following to each stage row. For a vocal passage compare a short, confir
 - Bind `target` to an active `track:name`, `asset:path`, basic event `light:typeNumber`, event box `group:groupNumber` or `cinema`. Bind `words` in lettering cues to their own track, asset or `cinema`. Pick a beat inside the event or the exact start of a lighting event. Omit this review for chart-only work.
 - The [outline check](../scripts/scene_review.py) flags similar shapes despite changes in colour, scale or reflection. Musical reprises and mirrored responses are welcome. Listen locally if a passage seems disconnected. A separate note is optional. If retaining `repetition`, keep its `sha256` and `comparison` current for the final ZIP or remove the obsolete entry.
 - `--final` checks the named event evidence in each variant. A track binding or Cinema configuration cannot establish legibility. Inspect sustained images, shaders, sung words and [reading time](stage-readability.md) with the music. Report what was actually checked.
+
+### Check the complete vocal sequence when showing lyrics
+
+Use the lyrics sung in the mapped cut. Include the first line through the last, [each return and every response](lyric-transitions.md). Keep the sentence visible when accenting a word. Shorten motion or split at natural breaks for reading time. Let legible Cinema lines stand on their own and supply missing lines on stage. Recheck unclear passages against the source. Use `uncertain` if unresolved. Never approve excerpts as full coverage.
+
+For `stage` (lettering alone or mixed with playback) and `video` (playback alone), use the [review helpers](../scripts/scene_review.py). Prepare the two inputs independently. Use the same map beat and phrase boundaries for each line. Count simultaneous harmony or decorative copies once and each sung return at its own beat.
+
+```python
+from scene_review import lyric_reference, lyric_output
+# Before building, use (map beat, complete phrase) from the verified vocal sequence.
+row["lyrics"]["coverage"] = lyric_reference(vocals)
+# After layout, read (map beat, displayed phrase, words target) from the output or video.
+row["lyrics"]["coverage"].update(lyric_output(placements))
+```
+
+Bind each phrase to an active `track:name`, `asset:path` or `cinema`. Keep the input and output independent. Store no lyric text in the review. Keep `scenes` representative. Stage completion and integration check wording, order, repeat timing and bindings in every variant. Check reading time and on-screen video text during the existing preview.
 
 ### Verify delivery
 
