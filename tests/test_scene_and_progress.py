@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 from test_request_scope import Fixture, build, save, digest
 
@@ -245,6 +246,46 @@ class Cases(Fixture):
             scene.plan(row, complete=True)
         with self.assertRaises(ValueError):
             scene.check_coverage({"mode": "omit", "coverage": proof}, True)
+
+    def test_video_lyrics_can_share_a_beat_with_repeated_stage_motion(self):
+        scene = self.sr.scene_review
+        lines = [(2, "The light returns"), (6, "The light returns")]
+        proof = self.coverage(lines, [(beat, text, "cinema") for beat, text in lines])
+        row = dict(decision="use", development="The same pulse follows both sung answers",
+                   lyrics=dict(mode="video", reason="Follow the lettering on screen", beat=2,
+                               withWords="A rim follows the writing", withoutWords="Rim only", coverage=proof),
+                   scenes=[dict(beat=beat, sound="Answer", change="Rim lights up with the last stroke",
+                                words="cinema", target="track:glyph-0") for beat, _ in lines])
+        scene.plan(row, complete=True)
+        def edit(info, entries, files):
+            files["cinema-video.json"] = b'{"videoID":"DemoMovie01","offset":0}'
+            for i in range(3):
+                movement(info, entries, files, part=i, repeats=2)
+        path = self.root / "1.zip"
+        files = build(path, edit=edit)
+        with ZipFile(path) as archive:
+            names = self.sr.chart_checks.map_files(archive)
+            info = json.loads(files["Info.dat"])
+            self.assertEqual(len(scene.examine(archive, names, info, row)), 3)
+            row["scenes"][-1]["target"] = "track:absent"
+            with self.assertRaisesRegex(ValueError, "missing scene evidence"):
+                scene.examine(archive, names, info, row)
+
+    def test_lyric_holds_and_unaccented_replies_are_valid(self):
+        cues = importlib.import_module("edition.stage_cues")
+        with patch.dict(sys.modules, {"stage_cues": cues}):
+            lettering = importlib.import_module("edition.stage_lyrics")
+        lines = [dict(id=tag, length=8) for tag in ("call", "reply")]
+        no_marks = lettering.audit_accents(lines, [])
+        self.assertEqual(no_marks["issues"], [])
+        extra = lettering.audit_accents(lines, [dict(id="reply", span=(7, 8), peak=2)])
+        self.assertEqual(extra["issues"][0][0], "unplanned")
+        review = importlib.import_module("edition.stage_transitions").review
+        holds = review([{"from": a, "to": b, "method": "hold", "reason": "The note sustains"}
+                        for a, b in [(None, 1), (1, 2), (2, None)]])
+        self.assertEqual(holds["cues"], 2)
+        self.assertEqual(holds["consecutive"], [1, 2])
+        self.assertFalse(holds["missingReasons"])
 
     def test_only_factual_lyric_decisions(self):
         rows = self.start()

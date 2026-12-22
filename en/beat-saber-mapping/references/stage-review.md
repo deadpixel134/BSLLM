@@ -67,7 +67,7 @@ Compare direct playback, an original interpretation of the footage and an audio-
 | Roles | Give each layer a sound, a location and a time to recede. Remove layers that compete with the focus. |
 | Alignment | Check lead-in, dialogue, missing verses, speed changes and the boundaries of any constant offset against the final audio. |
 
-A held expression may work with Cinema and restrained lighting. Chroma can carry a cut's color into the sides on a separate drum fill. Noodle Extensions can continue a gesture beyond the screen using non-playable props. A changing horizon might benefit from Vivify scenery with Noodle movement. Add Chroma if a distinct accent calls for it. Compare a simpler version. A short edit can lend its colors to a full-length lightshow without playing the footage.
+A held expression may work with Cinema and restrained lighting. Stage effects can also reinforce lyrics at the very moment they appear. Light could follow a stroke beyond the frame, or the space around a word could dim as it lands. Choose freely from what the recording and image suggest. A short edit can inspire a stage without playing the footage.
 
 Check the chosen [stage combination](stage.md) in the target environment. Inspect screen size, placement, depth, lighting, stereo legibility and frame time. Keep Cinema optional for players and preserve the musical cues without video. State what still needs a runtime check.
 
@@ -120,9 +120,9 @@ Add the following to each stage row. Compare a complete sung line with a prop ag
 
 ### Check the complete vocal sequence when showing lyrics
 
-Use the lyrics sung in the mapped cut. Include the first line through the last, [each return and every response](lyric-transitions.md). Keep the sentence visible when accenting a word. Shorten motion or split at natural breaks for reading time. Let legible Cinema lines stand on their own and supply missing lines on stage. Recheck unclear passages against the source. Use `uncertain` if unresolved. Never approve excerpts as full coverage.
+Use the lyrics sung in the mapped cut. Include the first line through the last, [each return and every response](lyric-transitions.md). Keep the sentence visible when accenting a word. Shorten motion or split at natural breaks for reading time. Cinema lettering and stage motion can work together. Adjust timing, contrast or placement if they compete for attention. Recheck unclear passages against the source. Use `uncertain` if unresolved. Never approve excerpts as full coverage.
 
-For `stage` (lettering alone or mixed with playback) and `video` (playback alone), use the [review helpers](../scripts/scene_review.py). Prepare the two inputs independently. Use the same map beat and phrase boundaries for each line. Count simultaneous harmony or decorative copies once and each sung return at its own beat.
+`lyrics.mode` describes where the player reads each line. When the video supplies every line, use `video` even with stage effects. A cue can pair `"words":"cinema"` with `"target":"track:rim"` at the same beat. Use `stage` if original lettering carries any lines. Both use the [review helpers](../scripts/scene_review.py). Prepare the two inputs independently. Use the same map beat and phrase boundaries for each line. Count simultaneous harmony or decorative copies once and each sung return at its own beat.
 
 ```python
 from scene_review import lyric_reference, lyric_output
