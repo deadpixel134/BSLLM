@@ -1,8 +1,11 @@
 """Exercise real review gates and interruptions without network, game or user data."""
+import contextlib
 import importlib
+import io
 import json
 from example_review import judge
 from pathlib import Path
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -341,6 +344,73 @@ class Cases(Fixture):
                        position=[1, 7, 9])) for j in range(6) for i in range(8)]
         data = dict(customData=dict(customEvents=events))
         self.assertFalse(list(self.sr.scene_review.motion_windows(data)))
+
+    def test_handoff_uses_current_skill_and_only_the_requested_role(self):
+        self.intent.update(requirements={"Expert++": dict(minNps=5, stars=[7.4, 10])},
+                           delegated=["stage"])
+        self.start()
+        job = self.progress()
+        job.save("brief", "ready", "Share", [self.a])
+        job.save("stage", "working", "An early idea: always show a giant prop", [self.c])
+        job.save("chart", "working", "Keep the pickup", [self.b])
+        before = {p: p.read_bytes() for p in job.root.iterdir()}
+        stage, chart = job.handoff("stage"), job.handoff("chart")
+        self.assertEqual(stage["request"]["requirements"], self.intent["requirements"])
+        self.assertEqual(stage["request"]["delegated"], ["stage"])
+        self.assertEqual(stage["media"]["audio"], "music-1.ogg")
+        self.assertNotIn("music-7.ogg", json.dumps(stage))
+        self.assertIn("giant prop", stage["resume"]["next"])
+        self.assertNotIn("giant prop", json.dumps(chart))
+        self.assertNotIn("giant prop", str(stage["request"]) + str(stage["guidance"]))
+        self.assertEqual(stage["sharedFiles"], [str(self.a.resolve())])
+        self.assertNotIn("Keep the pickup", json.dumps(stage))
+        self.assertNotEqual(chart["guidance"][-1], stage["guidance"][-1])
+        skill = self.work / "SKILL.md"
+        original = Path(stage["skill"]).read_text(encoding="utf-8")
+        updated = stage["guidance"][-1] + " Reuse this phrase."
+        skill.write_text(original.replace(stage["guidance"][-1], updated), encoding="utf-8")
+        with patch.object(self.prog, "SKILL", skill):
+            self.assertEqual(job.handoff("stage")["guidance"][-1], updated)
+            self.assertEqual(job.handoff("chart")["guidance"], chart["guidance"])
+        self.assertEqual(before, {p: p.read_bytes() for p in job.root.iterdir()})
+
+    def test_handoff_preserves_interrupted_work_and_stale_inputs(self):
+        self.start()
+        job = self.progress()
+        job.save("brief", "ready", "Share", [self.a])
+        job.save("stage", "blocked", "Audio unavailable at bar 19", [self.c])
+        self.a.write_text("Changed", encoding="utf-8")
+        packet = self.progress().handoff("stage")
+        self.assertEqual(packet["brief"]["state"], "stale")
+        self.assertEqual(packet["sharedFiles"], [])
+        self.assertEqual(packet["resume"]["recordedState"], "blocked")
+        self.assertIn("brief", packet["resume"]["recheck"])
+        self.assertEqual(packet["resume"]["next"], "Audio unavailable at bar 19")
+
+    def test_handoff_excludes_unassigned_roles_and_songs(self):
+        self.intent.update(task="stage-only")
+        self.start()
+        self.assertEqual(self.progress().handoff("stage")["resume"]["state"], "missing")
+        with self.assertRaises(ValueError):
+            self.progress().handoff("chart")
+        with self.assertRaises(ValueError):
+            self.progress("14").handoff("stage")
+
+    def test_handoff_cli_is_read_only_and_scoped(self):
+        self.start()
+        job = self.progress()
+        argv = ["mapping_progress.py", str(self.root), "--handoff", "chart"]
+        out = io.StringIO()
+        with patch.object(sys, "argv", argv + ["--song", "1"]), contextlib.redirect_stdout(out):
+            self.prog.main()
+        self.assertEqual(json.loads(out.getvalue()), job.handoff("chart"))
+        for extra in ([], ["--song", "1", "--save", "brief", "--next", "x", "--state", "working"],
+                      ["--song", "1", "--agent", "new"]):
+            with patch.object(sys, "argv", argv + extra), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as error:
+                    self.prog.main()
+                self.assertEqual(error.exception.code, 2)
+        self.assertFalse(job.root.exists())
 
     def test_resume_a_single_worker_and_recheck_dependents(self):
         rows = self.start()
