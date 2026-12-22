@@ -17,6 +17,23 @@ else:
 ROLES = ("brief", "chart", "stage", "package", "install")
 
 
+SKILL = Path(__file__).resolve().parents[1] / "SKILL.md"
+
+
+def role_guidance(role):
+    """Read the live role bullets. Never copy policy from a worker template or checkpoint."""
+    names = {"chart": ("채보", "Chart"), "stage": ("무대", "Stage")}
+    req.require(role in names, "Choose chart or stage")
+    lines = SKILL.read_text(encoding="utf-8-sig").splitlines()
+    selected = []
+    for labels in (("위임·재개", "Delegation"), ("제작 전", "Before building"), names[role]):
+        prefixes = tuple(f"- **{label}**" for label in labels)
+        matches = [line for line in lines if line.startswith(prefixes)]
+        req.require(len(matches) == 1, f"Read {SKILL} directly. Check the role labels {labels}.")
+        selected.append(matches[0])
+    return selected
+
+
 def digest(path):
     req.require(path.is_file() and not path.is_symlink(), f"Missing or linked handoff file: {path}")
     with path.open("rb") as f:
@@ -173,6 +190,23 @@ class Progress:
         atomic(self.root / (role + ".json"), record)
         self.states[role] = record
 
+    def handoff(self, role):
+        """One worker, one song. Keep the user's recorded scope separate from saved work."""
+        req.require(role in req.roles(self.scope) and role in self.dependencies("package"),
+                    "Role outside assignment")
+        status = brief_status(self.status())
+        scope = {k: self.scope[k] for k in ("mode", "delivery", "task", "downloads", "variants",
+                                           "requirements", "delegated") if k in self.scope}
+        scope["playbackRequired"] = self.song in self.scope.get("playback", [])
+        source = self.source
+        media = dict(audio=source["audio"], kind=source["kind"],
+                     videos=stage_media.references(source) if source["kind"] != "audio" else [])
+        shared = self.states.get("brief", {})
+        files = list(shared.get("files", {})) if shared.get("state") == "ready" else []
+        return dict(skill=str(SKILL), guidance=role_guidance(role), song=self.song, role=role,
+                    directory=str(self.folder), zip=source["zip"], request=scope, media=media,
+                    brief=status["brief"], sharedFiles=files, resume=status[role])
+
     def status(self):
         order = ["brief", *self.dependencies("package"), "package"]
         if self.scope["delivery"] == "install":
@@ -190,7 +224,10 @@ def main():
     p = argparse.ArgumentParser(description="Read or save local per-song handoffs outside the map ZIP")
     p.add_argument("folder", type=Path)
     p.add_argument("--song")
-    p.add_argument("--save", choices=ROLES)
+    action = p.add_mutually_exclusive_group()
+    action.add_argument("--save", choices=ROLES)
+    action.add_argument("--handoff", choices=("chart", "stage"),
+                        help="Read current skill guidance, recorded scope and resume point for one --song")
     p.add_argument("--state", choices=("working", "blocked", "ready"))
     p.add_argument("--agent", help="Worker label and selected model, never credentials")
     p.add_argument("--next", help="Exact next action or last verified passage")
@@ -205,6 +242,11 @@ def main():
         else:
             req.require(not any((args.state, args.agent, args.next, args.file, args.roles, args.reopen)),
                         "State changes need --save")
+        if args.handoff:
+            req.require(args.song, "Use --song with --handoff")
+            packet = Progress(args.folder, args.song).handoff(args.handoff)
+            print(json.dumps(packet, ensure_ascii=False, separators=(",", ":")))
+            return
         result = {}
         for key in ([args.song] if args.song else req.roster(args.folder)[1]):
             work = Progress(args.folder, key)

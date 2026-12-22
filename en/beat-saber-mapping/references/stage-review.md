@@ -52,6 +52,8 @@ Use a URL, YouTube ID or local path relative to `DIR` for `video`. Put additiona
 
 ## Describe a moment, then choose the tools
 
+Treat any proposed scene as a starting point. Listen and look before committing to a subject or mod. Follow what the player should notice in the phrase. A held scene, darkness or a burst of light can each work. When text, props and lights compete with a note, let the less important layer recede in time, contrast or scale.
+
 The stage worker listens to the full map audio once and watches each assigned edit throughout. Revisit transitions and compare the first and final repetitions. Identify the sound, gesture, change of color or cut, and locate them on both clocks. A title or thumbnail cannot establish what happens in the scene. If asked to plan from supplied observations alone, credit the observer in `scene` and identify the limits. Check the actual edit before confirming playback. Before naming a mod, describe what the player should perceive while facing forward.
 
 Compare direct playback, an original interpretation of the footage and an audio-led stage for the **same phrase**. Respect explicit choices. Use judgment without scores, quotas or priority based on the presence or type of video. A reviewed batch can use no Cinema at all.
