@@ -39,8 +39,14 @@ Separate [required limits from forecast gaps](checks.md#required-limits-and-fore
 
 **Summarize in chat by default.** For each song, give the charts, requested metrics with estimates identified, mods and installation status. Add a brief staging note and any exceptions. **Create separate reporting materials only on explicit request and within its scope.** This includes HTML reports, comparison videos, contact sheets and slides.
 
-Finish after required checks and delivery. Skip additional drafts, comparison sheets, full playback and new review tooling by default. Revisit only the affected passages and charts for a specific defect.
+Skip additional drafts, comparison sheets, full playback and new review tooling by default. Revisit only the affected passages and charts for a specific defect.
 
 For full builds, new charts and new stages, the lead [reviews key passages once](quality.md) before finishing the [stage review](stage-review.md) with `python -B scripts/stage_review.py DIR --final` on the actual ZIPs, even for files-only delivery. For a chart-only review add `--packages ZIP_DIR`. Reconcile the original IDs and requested variants. Use `--stage-review` for new stages, `--chart-review DIR` for separate chart materials or `--existing-map` only for imports and limited edits without review records.
 
 For a complete playable build, follow [verified installation](install.md) on a known Windows target when local delivery is in scope. Preserve existing maps and edits. An online upload or publication requires separate authorization. Summarize files, hashes, checks and any remaining uncertainty in chat.
+
+### Cleanup after delivery
+
+- Once the whole request is verified and delivered, including any requested installation, the lead asks once in chat. Give separate locations, counts and sizes for this job’s **generated outputs** (such as intermediate builds and previews) and **pre-install backups**. Explain that deleting a backup may prevent rollback. Omit empty groups and respect choices the user already made.
+- For both groups, offer “Keep both”, “Delete outputs only”, “Delete backups only” or “Delete both”. **Delete only what the user explicitly selects.** Unattended recommendations and a shutdown request grant no deletion permission. Keep the files if the answer is absent or ambiguous. Preserve recovery data and backups on interruption or failed verification.
+- Before deleting, check the receipts, resolved paths and any changes since the choice. Exclude live installs, final deliverables, originals, manual edits, receipts, records needed for recovery and verification, and files another job uses. Never follow links. Recheck retained files and installs, then briefly report space reclaimed and reasons for any skips.
