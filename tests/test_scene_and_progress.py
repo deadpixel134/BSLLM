@@ -526,6 +526,26 @@ class Cases(Fixture):
         self.assertIn("brief", packet["resume"]["recheck"])
         self.assertEqual(packet["resume"]["next"], "Audio unavailable at bar 19")
 
+    def test_audio_evidence_is_scoped_to_worker_and_edit(self):
+        self.start()
+        job = self.progress()
+        job.save("brief", "ready", "Share", [self.a])
+        job.save("chart", "working", "Rest", agent="one", heard="take A 0-10",
+                 analyzed="take A 0-90, voice enters at 8")
+        job.save("stage", "working", "Lights", analyzed="no audio input, take A 0-90")
+        job.save("chart", "blocked", "Quota")
+        job = self.progress()
+        self.assertEqual(job.handoff("chart")["resume"]["heard"], "take A 0-10")
+        self.assertIn("0-90", job.handoff("chart")["resume"]["analyzed"])
+        self.assertNotIn("heard", job.handoff("stage")["resume"])
+        job.save("chart", "working", "Review", agent="two")
+        self.assertNotIn("heard", job.handoff("chart")["resume"])
+        self.a.write_text("new edit", encoding="utf-8")
+        job = self.progress()
+        job.save("brief", "ready", "Recheck", [self.a])
+        job.save("stage", "working", "Read new edit")
+        self.assertNotIn("analyzed", job.handoff("stage")["resume"])
+
     def test_handoff_excludes_unassigned_roles_and_songs(self):
         self.intent.update(task="stage-only")
         self.start()

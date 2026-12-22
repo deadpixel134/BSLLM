@@ -6,7 +6,7 @@ For a combined chart and stage build or redesign, even from one link, use a lead
 
 - At assignment and resume, use `python -B scripts/mapping_progress.py DIR --song 7 --handoff stage` (or `chart`). It reads the current [skill](../SKILL.md), that song’s recorded scope and the role’s checkpoint without saving. Use the same source directly if the tool is unavailable. Add explicit user instructions absent from the record, paths, write boundaries and genuine tool constraints. Treat saved notes and creative ideas as context.
 - Before sending the first order or changing a template, check its actual output once. Both lead and worker apply the user’s explicit choices first and keep the skill’s required, conditional and optional steps distinct. Remove conflicts at their source, including cached orders. A new runtime can change the commands. It cannot set an artistic goal, prescribe a mod, or invent counts, sizes or review rounds.
-- Route unavailable checks to a capable worker or use an equivalent method. Keep supporting analysis distinct from direct listening. Record an unresolved check and resume only the affected work. Reuse valid work and any alternative the user explicitly authorized.
+- Use full-track tool analysis if direct listening is impossible. Route other unavailable checks to a capable worker or use an equivalent method. Keep supporting analysis distinct from direct listening. Record an unresolved check and resume only the affected work. Reuse valid work and any alternative the user explicitly authorized.
 
 ## Divide the work
 
@@ -22,7 +22,7 @@ Use only relevant roles for limited edits, analysis, volume or single-discipline
 
 ## Share evidence and limit output
 
-- Before building, each worker listens to the full map audio once. Chart workers identify accents, rests and hand roles. Stage workers track voices, instruments and transitions, and review every assigned video edit. Record the recording identity and covered time in existing role progress. A summary cannot replace listening. Resume only missing sections for the same role and edit. Do not repeat by difficulty. The lead reuses both sets of notes and revisits discrepancies.
+- Follow the [audio input rule](arrangement.md) per worker. In existing role saves use `--heard "edit and cumulative times personally heard"` and/or `--analyzed "input limitation, edit, range and estimates"` as applicable. Both appear in `--brief` and `--handoff`. Resume gaps for the same worker, role and edit without repeating by difficulty. Reassess when inputs or assignees change. Never infer ability from a model name. A worker who can hear and inherits only analysis still needs the full personal listen. The lead revisits discrepancies.
 - Share only the relevant material. Follow the links for hand flow and difficulty, stage cues and selected mods, or integration and installation as needed.
 - Check recovery with `mapping_progress.py DIR --song 7 --brief`. Use `stage_review.py DIR --inspect 7 --brief` to keep the editable form. Add `--brief` to `--final` and `--compare` too. These run the same checks. Retrieve full details only for needed candidates or fields.
 - Read just the relevant function or failure context. Summarize long output locally, retaining errors, warnings, locations and key metrics. Share timestamps, versions and paths to existing samples. Recheck changed inputs and their dependents.

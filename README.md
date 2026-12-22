@@ -19,6 +19,12 @@ A Codex skill for creating and reviewing Beat Saber custom maps. Plan how the pl
 
 ZIP 하나만 받아 SHA-256을 확인하세요. 두 판의 스킬 이름과 도구는 같고 영어판은 참고 내용을 간추렸습니다. 압축 안의 `beat-saber-mapping` 폴더를 Codex 스킬 경로에 넣으세요. 직접 수정한 기존 버전은 따로 보관하세요. 스킬이 보이지 않으면 Codex를 다시 시작하세요. Python 3.12 이상을 권장합니다. 게임에 직접 설치할 때만 Windows와 실제 게임 경로가 필요합니다.
 
+## Audio and lyrics · 음원과 가사
+
+[Analyze a local track and align lyrics](en/beat-saber-mapping/references/music-analysis.md) using FFmpeg, NumPy and SciPy. Workers with audio input still listen to the full track. Without that input, disclose the limitation and use full-track signal analysis. Keep direct listening and estimates separate in role checkpoints.
+
+[전곡 분석과 가사 동기화](ko/beat-saber-mapping/references/music-analysis.md)에 FFmpeg, NumPy와 SciPy를 사용합니다. 소리를 입력받을 수 있는 담당은 여전히 각자 전곡을 직접 듣습니다. 입력이 불가능한 담당은 사유를 밝히고 전곡을 도구로 분석합니다. 인계할 때 직접 들은 범위와 분석 추정을 구분합니다.
+
 ## Moving to v2 · v2 전환 안내
 
 Use one skill for mapping, stage design and focused edits. Start a new batch from its original song list. Keep the request, source assignments and review **outside the map ZIPs**. For a v1 review, recover the original request first. Use `--refresh` to save a backup and reopen entries that need evidence.

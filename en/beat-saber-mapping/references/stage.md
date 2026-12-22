@@ -2,7 +2,11 @@
 
 ## Describe the scene before choosing mods
 
-For a new stage or major redesign, begin the [stage review](stage-review.md). Listen to the chosen recording. Watch the actual music video, lyric video or visualizer when available. Locate a shot by timestamp and compare its musical cue with the map audio. Check for missing verses, a changed intro or a different ending. Describe what the player should see, what sound changes it and how it leaves.
+For a new stage or major redesign, begin the [stage review](stage-review.md). Follow [the recording and timing guidance](arrangement.md). Watch the actual music video, lyric video or visualizer when available. Locate a shot by timestamp and compare its musical cue with the map audio. Check for missing verses, a changed intro or a different ending. Describe what the player should see, what sound changes it and how it leaves.
+
+Use the actual shot’s palette, setting, subject, mood and movement at this phrase. Read cuts against entrances, accents and rests. Even a still image can supply color and motifs while the music suggests motion. Distinguish missing assigned footage from a song without an MV.
+
+**For vocals without an MV, build from [the words](music-analysis.md#find-and-time-lyrics) and their emotional progression.** A change in the singer’s sense of distance can reshape space, colors, props and transitions even without lettering. Follow consonants, breaths, accents and accompaniment with type and surrounding movement when useful. Avoid literal illustration of every line. For instrumentals use timbre, rhythm, lead parts and structure.
 
 ## Compare Cinema and original staging
 
@@ -26,7 +30,7 @@ Follow the [Heck animation reference](https://github.com/Aeroluna/Heck/wiki/Anim
 
 ## Compose a phrase
 
-Let the vocal introduce a shape, the backing sound answer near the relevant hand and a sustained line carry the transition. For a repeated hook, retain one recognizable element and vary its motion with the change in arrangement. During a rapid subdivision, hold the background steady enough for arrows to stay legible. Dim the previous cue before the most important new one.
+Compare focus, breadth and depth around an entrance, peak, breath and return. A held composition can still answer a riff with a short gesture while the larger shape develops over the phrase. Let the vocal introduce a shape, the backing sound answer near the relevant hand and a sustained line carry the transition. For a repeated hook, retain one recognizable element and vary its motion with the change in arrangement. During a rapid subdivision, hold the background steady enough for arrows to stay legible. Dim the previous cue before the most important new one.
 
 If using lyrics, cover [the full recorded vocal](stage-review.md#check-the-complete-vocal-sequence-when-showing-lyrics) with authorized text, including repeated lines. Wrap long lines at phrase boundaries. Use word accents where the meaning and the singer or video draw attention. [Hold, repeat or vary](lyric-transitions.md) the response as the song suggests. Check glyph coverage, contrast and how long the line can be read. When words are sparse, let a [musical prop](musical-objects.md) carry the instrumental response. For unclear samples, follow the agreed approach to transcription or let light, particles and lasers carry the rhythm.
 
