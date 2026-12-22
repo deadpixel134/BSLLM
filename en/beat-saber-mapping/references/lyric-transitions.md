@@ -2,15 +2,15 @@
 
 When using lyrics, [map every sung occurrence](stage-review.md#check-the-complete-vocal-sequence-when-showing-lyrics), including the last chorus. Keep each whole line legible even when a single word drives the prop. Treat a held vowel as one occurrence.
 
-Start with what the whole line means. Mark the exact recording, vocal onset, stable reading time and release. A complete line with no highlighted words is a valid default. Add a word accent only when it changes the meaning or role of the line **and** the delivery provides a distinct, timed cue. A line break, a long word, the first or last syllable and a spare beat are weak reasons on their own.
+Start with the whole line. Highlight a word when its meaning and a particular vocal or visual cue draw attention to it. A line can work without accents. Avoid picking a word per line, alternating the first and last words or enlarging text at fixed intervals. Keep a recurring accent when the delivery still calls for it.
 
 For example, a line connecting an ending to another beginning can unfold as one thought. Keep it together through the turn. If a later chorus answers a question with a clearly isolated shout, highlight that reply during the shout. Preserve the original language. Distinguish transcribed words, plausible readings and indistinct fragments. Light, particles or a laser response can carry an uncertain sample.
 
 ## Design the transition
 
-Write the first entrance, each swap and the final exit. For a recurring hook, keep repeated or mirrored prop movements that fit the sound and leave the next line legible. Preserve the reading direction of the text. Rework a transition when it interferes with the phrase. Clear remnants that compete with the next line. Compare a stroke being written, a card rotating on its edge and a phrase breaking into particles. Changing a label in a plan does not prove that the visible path changed.
+A held line can stay legible across two calls. A returning hook can reuse a movement. A change of singer or a pause may invite a new treatment. Let the music guide those choices and keep mirrored responses readable. If a recurring effect obscures the next line or ignores a change in the song, adjust that passage. Check separate entrances and exits for variety when the user asks for it.
 
-Use [stage_lyrics](../scripts/stage_lyrics.py) for supported lettering and [stage_transitions](../scripts/stage_transitions.py) for projected point paths. In the following `scripts` directory examples, two transitions deliberately lack frames. Read the unresolved list and supply measured paths before making a claim about the final scene.
+For a transition that needs closer inspection, use [stage_lyrics](../scripts/stage_lyrics.py) for supported lettering and [stage_transitions](../scripts/stage_transitions.py) for projected point paths. In the following `scripts` directory examples, two transitions deliberately lack frames. Read the unresolved list and supply measured paths before making a claim about the final scene.
 
 ```python
 from stage_transitions import review
