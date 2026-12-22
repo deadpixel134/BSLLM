@@ -1,6 +1,6 @@
 # Make the choice audible
 
-Ask a question only when the answer changes the result. Retrieve known constraints from the project first. For broad requests, establish purpose, target player, success and limits. Ask one concrete question at a time, using the time in the source recording. If available, an interview skill can facilitate this.
+Use [the recording](arrangement.md) first and label inferred details. Ask a question only when the answer changes the result. Retrieve known constraints from the project first. For broad requests, establish purpose, target player, success and limits. Ask one concrete question at a time, using the time in the source recording. If available, an interview skill can facilitate this.
 
 When the user delegates choices, make and record each recommendation without asking preference questions. Keep the same analysis and [per-song stage review](stage-review.md) for new stages and major redesigns. In unattended mode download assigned videos for analysis without prompting, subject to explicit restrictions. In interactive work confirm any open download permissions. Keep camera movement, software and map installation, media distribution and publication within their authorized scope.
 
@@ -13,7 +13,7 @@ When the user delegates choices, make and record each recommendation without ask
 
 Save a confirmed brief with its recording, source times, musical roles, selected stage treatment, fixed elements, exclusions, deliverables and validation criteria under the project's `docs/intent/` if appropriate. Keep project details out of the installed skill. Follow any agreed session boundary.
 
-## Set a range after hearing the phrase
+## Set a range after studying the phrase
 
 Start with movement and a short rhythmic sketch. Explain how a representative section and the full-song plan support the estimated average notes per second (NPS), busiest five-second NPS and, when evidence permits, BeatLeader star range for each variant. Once the user chooses a direction, narrow the ranges in the next question. Identify any weak estimate or leave it open. A comparable rated chart needs similar duration, hand gaps, recovery, travel and rotation. Density alone cannot predict a rating.
 

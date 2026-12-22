@@ -127,7 +127,8 @@ class Progress:
             self.states[role] = saved
         self.identity = source
 
-    def save(self, role, state, next_step, files=(), *, roles=None, agent=None, reopen=False):
+    def save(self, role, state, next_step, files=(), *, roles=None, agent=None, reopen=False,
+             heard=None, analyzed=None):
         req.require(role in ROLES and state in ("ready", "working", "blocked") and req.filled(next_step),
                     "Choose a role, state and a concrete next step")
         previous = self.states.get(role, {})
@@ -171,6 +172,15 @@ class Progress:
         req.require(not any(self.root in p.resolve().parents for p in outputs), "Keep checkpoints outside artifacts")
         record = dict(song=self.song, role=role, state=state, source=self.identity, agent=agent or previous.get("agent"),
                       next=next_step, files=snapshot(outputs), parents=parents)
+        # Self-reported coverage is independent of file checks and the next action.
+        for name, value in (("heard", heard), ("analyzed", analyzed)):
+            if value is not None:
+                req.require(role in ("chart", "stage") and req.filled(value),
+                            "Record audio evidence on the assigned chart or stage role")
+                record[name] = value
+            elif (previous.get("source") == self.identity and previous.get("parents") == parents
+                  and previous.get("agent") == record["agent"] and name in previous):
+                record[name] = previous[name]
         if not outputs and previous and state != "ready":
             record["files"] = previous["files"]
         if role == "brief":
@@ -216,7 +226,7 @@ class Progress:
 
 def brief_status(status):
     """Keep recovery instructions and stale evidence without duplicating file manifests."""
-    fields = ("state", "recordedState", "agent", "next", "recheck")
+    fields = ("state", "recordedState", "agent", "next", "heard", "analyzed", "recheck")
     return {role: {k: step[k] for k in fields if k in step} for role, step in status.items()}
 
 
@@ -230,6 +240,8 @@ def main():
                         help="Read current skill guidance, recorded scope and resume point for one --song")
     p.add_argument("--state", choices=("working", "blocked", "ready"))
     p.add_argument("--agent", help="Worker label and selected model, never credentials")
+    p.add_argument("--heard", help="Direct listening only: recording and cumulative covered times")
+    p.add_argument("--analyzed", help="Signal estimates: recording, range, findings and any input limitation")
     p.add_argument("--next", help="Exact next action or last verified passage")
     p.add_argument("--file", type=Path, action="append", default=[])
     p.add_argument("--roles", nargs="+", choices=("chart", "stage"))
@@ -240,7 +252,7 @@ def main():
         if args.save:
             req.require(args.song and args.next and args.state, "Use --song, --state and --next when saving")
         else:
-            req.require(not any((args.state, args.agent, args.next, args.file, args.roles, args.reopen)),
+            req.require(not any((args.state, args.agent, args.heard, args.analyzed, args.next, args.file, args.roles, args.reopen)),
                         "State changes need --save")
         if args.handoff:
             req.require(args.song, "Use --song with --handoff")
@@ -252,7 +264,8 @@ def main():
             work = Progress(args.folder, key)
             if args.save:
                 work.save(args.save, args.state, args.next, args.file,
-                          roles=args.roles, agent=args.agent, reopen=args.reopen)
+                          roles=args.roles, agent=args.agent, reopen=args.reopen,
+                          heard=args.heard, analyzed=args.analyzed)
             status = work.status()
             result[key] = brief_status(status) if args.brief else status
         print(json.dumps(result, ensure_ascii=False, indent=None if args.brief else 2))

@@ -2,7 +2,7 @@
 
 Use this review for a new stage or a major redesign. For advice alone, explain the observations and choice in the response. Preserve the existing stage on unrelated edits. When the user delegates recommendations, skip the preference questions and still analyze each song.
 
-## Collect the assigned videos before listening
+## Collect the assigned videos before analysis
 
 For a new stage or major redesign use a dedicated ZIP directory `DIR`. For new chart-only work, or to verify multiple charts without redesigning the stage, set `task` to `chart` and use a separate materials directory for `DIR`. A request for a critique or concept alone ends with the analysis.
 
@@ -33,7 +33,7 @@ For a single song, prose or mixed sources, write `request-scope.json` directly f
 
 ### Identify each recording
 
-Write `stage-sources.json` from the requested sources before listening. Never infer the list from completed ZIPs.
+Write `stage-sources.json` from the requested sources before analysis. Never infer the list from completed ZIPs.
 
 ```json
 {
@@ -45,16 +45,16 @@ Write `stage-sources.json` from the requested sources before listening. Never in
 
 Use a URL, YouTube ID or local path relative to `DIR` for `video`. Put additional references in `videos`. Set the kind to `mv`, `lyrics`, `visualizer`, `live` or `other`. If one link has uncertain content, start with `other` and the same link for audio and video. Reserve `audio` with `null` for a confirmed audio-only source. A failed fetch does not establish that a source is audio-only.
 
-1. For unattended work run `python -B scripts/stage_review.py DIR --init --unattended` before listening. The [checker](../scripts/stage_review.py) verifies IDs, links, exclusions and mode. It reuses verified local copies or fetches every assigned video with sound into `stage-media` beside `DIR`. See [tools](stage-tools.md) for dependencies.
+1. For unattended work run `python -B scripts/stage_review.py DIR --init --unattended` before analysis. The [checker](../scripts/stage_review.py) verifies IDs, links, exclusions and mode. It reuses verified local copies or fetches every assigned video with sound into `stage-media` beside `DIR`. See [tools](stage-tools.md) for dependencies.
 2. For interactive work or explicit download prohibition use `python -B scripts/stage_review.py DIR --init`. This works offline. An unattended run with downloads prohibited still verifies the supplied local clips and their sound. Resolve open download decisions using the [recording guide](arrangement.md).
 3. Record actual failures and keep analyzing the other songs. Resolve the cause and run `python -B scripts/stage_review.py DIR --fetch` to retry. An unavailable assigned source keeps that unattended song open.
 4. On resume, check the original request. Use `--refresh` in place of `--init` for a changed roster or older review, keeping `--unattended` when applicable. This preserves a backup and reopens changed entries. After replacing local files, use `--fetch` for normal unattended work or `--refresh` alone when downloads are prohibited. Review changed footage again.
 
 ## Describe a moment, then choose the tools
 
-Treat any proposed scene as a starting point. Listen and look before committing to a subject or mod. Follow what the player should notice in the phrase. A held scene, darkness or a burst of light can each work. When text, props and lights compete with a note, let the less important layer recede in time, contrast or scale.
+Treat any proposed scene as a starting point. Study the music and scene before committing to a subject or mod. Follow what the player should notice in the phrase. A held scene, darkness or a burst of light can each work. When text, props and lights compete with a note, let the less important layer recede in time, contrast or scale.
 
-The stage worker listens to the full map audio once and watches each assigned edit throughout. Revisit transitions and compare the first and final repetitions. Identify the sound, gesture, change of color or cut, and locate them on both clocks. A title or thumbnail cannot establish what happens in the scene. If asked to plan from supplied observations alone, credit the observer in `scene` and identify the limits. Check the actual edit before confirming playback. Before naming a mod, describe what the player should perceive while facing forward.
+The stage worker [studies the entire map recording](arrangement.md) and watches each assigned edit throughout. Revisit transitions and compare the first and final repetitions. Identify the sound, gesture, change of color or cut, and locate them on both clocks. A title or thumbnail cannot establish what happens in the scene. If asked to plan from supplied observations alone, credit the observer in `scene` and identify the limits. Check the actual edit before confirming playback. Before naming a mod, describe what the player should perceive while facing forward.
 
 Compare direct playback, an original interpretation of the footage and an audio-led stage for the **same phrase**. Respect explicit choices. Use judgment without scores, quotas or priority based on the presence or type of video. A reviewed batch can use no Cinema at all.
 
@@ -112,7 +112,7 @@ Add the following to each stage row. Compare a complete sung line with a prop ag
 }
 ```
 
-- Choose `lyrics.mode` from original lettering `stage`, lyrics in playback `video`, vocals with a deliberate `omit`, `instrumental` or `uncertain`. Explain the listening evidence and choice in `reason`. Except for instrumental music, compare words and props (`withWords`) with a text-free treatment (`withoutWords`) at a real cue `beat`. When showing words, choose a cue that displays them. Avoid guessing words.
+- Choose `lyrics.mode` from original lettering `stage`, lyrics in playback `video`, vocals with a deliberate `omit`, `instrumental` or `uncertain`. Consider [displaying lyrics](music-analysis.md#find-and-time-lyrics) first for a dense lyric or vocal-led track. The stage worker decides. Distinguish listening from estimates in `reason` and explain the choice. Except for instrumental music, compare words and props (`withWords`) with a text-free treatment (`withoutWords`) at a real cue `beat`. When showing words, choose a cue that displays them. Avoid guessing words.
 - Order representative `scenes` by map beat. Compare the first appearance with the return. Describe the changed role or intentional continuity in `development`. Follow real bars across tempo shifts. Differences in bar length after conversion to a constant BPM can split a continuous scene by mistake.
 - Bind `target` to an active `track:name`, `asset:path`, basic event `light:typeNumber`, event box `group:groupNumber` or `cinema`. Bind `words` in lettering cues to their own track, asset or `cinema`. Pick a beat inside the event or the exact start of a lighting event. Omit this review for chart-only work.
 - The [outline check](../scripts/scene_review.py) flags similar shapes despite changes in colour, scale or reflection. Musical reprises and mirrored responses are welcome. Listen locally if a passage seems disconnected. A separate note is optional. If retaining `repetition`, keep its `sha256` and `comparison` current for the final ZIP or remove the obsolete entry.
