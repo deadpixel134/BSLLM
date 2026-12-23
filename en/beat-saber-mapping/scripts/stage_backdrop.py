@@ -8,6 +8,8 @@ No game or headset is started. Unity 2021.3 draws the map's prefabs together wit
 The tool cannot know what the author meant. Decide each candidate with references/stage-focus.md. Do not edit a stage to reach zero.
 
 python -B -X utf8 stage_backdrop.py MAP_FOLDER --out NEW_DIR [--intended "gap@80-95=light outside the window"]
+Two vertical fields of view are checked, 60 and 100 degrees, in OUT/vfov60 and OUT/vfov100. A headset sees past the edges of a 60 degree picture.
+candidates.png shows each candidate over the scenery it covers: pink gap, yellow light, violet building.
 Exit 0: the check ran, with or without candidates. Exit 3: all or part could not be judged. Exit 2: wrong arguments.
 Not modelled: Noodle walls, Chroma geometry, track rings, moving prefabs, animators, particles, screen effects.
 Needs NumPy, SciPy, Pillow, Unity 2021.3 on Windows, and stage_backdrop_env.py run once per environment."""
@@ -15,9 +17,26 @@ import argparse,glob,json,os,re,subprocess,sys,time,collections
 from pathlib import Path
 HERE=Path(__file__).resolve().parent
 CACHE=Path(os.environ.get('LOCALAPPDATA') or Path.home()/'.cache')/'beat-saber-mapping'
-ap=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter);ap.add_argument('map');ap.add_argument('--out',required=True);ap.add_argument('--chart',help='default: the last difficulty in Info.dat');ap.add_argument('--hz',type=float,default=2);ap.add_argument('--eye',type=float,nargs=3,default=(0,1.6,0));ap.add_argument('--vfov',type=float,default=60);ap.add_argument('--at',type=float,nargs='*',help='only these seconds')
+ap=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter);ap.add_argument('map');ap.add_argument('--out',required=True);ap.add_argument('--chart',help='default: the last difficulty in Info.dat');ap.add_argument('--hz',type=float,default=2);ap.add_argument('--eye',type=float,nargs=3,default=(0,1.6,0));ap.add_argument('--vfov',type=float,nargs='+',default=[60,100],help='vertical fields of view in degrees, default 60 100');ap.add_argument('--at',type=float,nargs='*',help='only these seconds')
 ap.add_argument('--intended',action='append',default=[],metavar='NAME@FROM-TO=REASON',help='a place left as it is on purpose, one scene at a time, in song seconds');ap.add_argument('--unity',help='path of Unity.exe 2021.3')
 a=ap.parse_args();F=Path(a.map);O=Path(a.out)
+views=list(dict.fromkeys(a.vfov))
+if any(not 10<=v<=150 for v in views):ap.error('--vfov takes 10 to 150 degrees')
+if len(views)>1 and (F/'bundleWindows2021.vivify').is_file():                                  # one run per view, two editors at a time at most
+    base=[sys.executable,'-B','-X','utf8',str(Path(__file__).resolve()),a.map,'--hz',str(a.hz),'--eye',*map(str,a.eye)]
+    for k,v in(('--chart',a.chart),('--unity',a.unity)):base+=[k,v] if v else []
+    for x in a.intended:base+=['--intended',x]
+    if a.at:base+=['--at',*map(str,a.at)]
+    O.mkdir(parents=True,exist_ok=True);runs=[(v,O/f'vfov{v:g}') for v in views];codes=[];parts=[]
+    for i in range(0,len(runs),2):
+        jobs=[(v,o,subprocess.Popen(base+['--out',str(o),'--vfov',str(v)],stdout=subprocess.PIPE,stderr=subprocess.STDOUT)) for v,o in runs[i:i+2]]
+        for v,o,p in jobs:
+            text=p.communicate()[0].decode('utf-8','replace');print(f'== vertical field of view {v:g}  {o}');print(text.rstrip());codes.append(p.returncode)
+            try:parts.append(dict(vfov=v,folder=o.name,exit=p.returncode,state=json.loads((o/'report.json').read_text('utf-8'))['state']))
+            except (OSError,ValueError,KeyError):parts.append(dict(vfov=v,folder=o.name,exit=p.returncode,state='not_judged'))
+    (O/'report.json').write_text(json.dumps(dict(map=str(F),state='see_views',views=parts),ensure_ascii=False,indent=1),'utf-8')
+    sys.exit(0 if not any(codes) else 2 if all(c==2 for c in codes) else 3)
+a.vfov=views[0]
 def bail(why):
     """Not judged is neither a pass nor a defect."""
     O.mkdir(parents=True,exist_ok=True);(O/'report.json').write_text(json.dumps(dict(map=str(F),state='not_judged',reason=why),ensure_ascii=False,indent=1),'utf-8');print('NOT JUDGED:',why,'\nThis is not a pass. Report it as unverified.');sys.exit(3)
@@ -190,7 +209,7 @@ for n,to in(('stage_backdrop.cs','Assets/Editor/Backdrop.cs'),('stage_backdrop.s
     if not (PROJECT/to).exists() or (PROJECT/to).read_bytes()!=(HERE/n).read_bytes():(PROJECT/to).write_bytes((HERE/n).read_bytes())
 if not (PROJECT/'linear').exists():unity('BackdropPrepare');(PROJECT/'linear').touch()
 unity('Backdrop');lock.close()
-LAYERS=np.dtype([('show','u1',(H,W)),('ids','<u2',(H,W)),('bare','<u2',(H,W)),('far','u1',(H,W)),('body','<u2',(H,W)),('alone','u1',(H,W))]);raw=np.memmap(O/'pixels.bin',LAYERS,'r')
+LAYERS=np.dtype([('show','u1',(H,W)),('ids','<u2',(H,W)),('bare','<u2',(H,W)),('far','u1',(H,W)),('body','<u2',(H,W)),('alone','u1',(H,W)),('look','u1',(H,W,3))]);raw=np.memmap(O/'pixels.bin',LAYERS,'r')
 def layer(k,n):return raw[k][n][::-1]
 unknown+=sorted(odd)+[x for x in (O/'pixels.bin.notes').read_text('utf-8').splitlines() if x]
 # ---- read the pictures
@@ -200,14 +219,17 @@ def short(p):return re.sub(r'\[\d+\]','',p.split(']Environment.')[-1]).split('.'
 standing=[short(m['path']) if max(m['vertices'][1::3])>.36 else '' for m in solids]   # what never rises above ankle height is floor, not a building
 standing=['' if n in('Floor','PlayersPlace') else n for n in standing];kinds=sorted(set(standing)-{''});number=np.array([0]+[kinds.index(n)+1 if n else 0 for n in standing])
 def label(i):p=tubes[i]['path'].split(']Environment.')[-1];return re.sub(r'\[\d+\]','',p).split('.')[0].split(' (')[0]
+def extent(n):
+    q=np.concatenate([np.array(m['vertices']).reshape(-1,3) for m,s in zip(solids,standing) if s==n]);return dict(xM=[round(float(q[:,0].min()),1),round(float(q[:,0].max()),1)],topM=round(float(q[:,1].max()),1),zM=[round(float(q[:,2].min())),round(float(q[:,2].max()))])
 def why(n,t):return next((r for x,p,q,r in intended if n==x and p<=t<=q),None)
 gaps,over,opened,outdoor=[],[],[],collections.Counter()
 SKY=65                                            # 130 m: what lies farther counts as sky or distant scenery
 yy,xx=np.mgrid[0:H,0:W];up=(H/2-.5-yy)*PX;below=up<0;near=below&(a.eye[1]/np.maximum(-up,1e-6)<12)   # ground nearer than 12 m: the player's own platform and its usual gap
 above=up>.02;beams=[max(map(abs,np.subtract(*ends(t))))>=40 for t in tubes];ground=[max(abs(q[1]) for q in ends(t))<.6 or (abs(ends(t)[0][1])<.6 and abs(np.subtract(*ends(t))[1])<.02*t['length']) for t in tubes]
+deg=np.degrees(np.arctan(PX*(xx-W/2))),np.degrees(np.arctan(up));FRONT=(abs(deg[0])<4)&(deg[1]>-5)&(deg[1]<3.5)   # where notes come out, seen from the player. A place, not a verdict
 MIN=26                                            # pixels: a hole about one degree across
 for k,f in enumerate(frames):
-    show,ids,bare,far,body,alone=(layer(k,n) for n in LAYERS.names)
+    show,ids,bare,far,body,alone=(layer(k,n) for n in LAYERS.names[:6])
     t=f['t'];hole=(show>127)&~near;share=float(((alone>127)&~near).mean())   # what the map itself leaves open; the game's own buildings do not count as scenery
     if not f['prefabs'] or share>.35:opened.append(t)
     else:
@@ -219,7 +241,7 @@ for k,f in enumerate(frames):
         who=np.where(near,0,number[body]);sizes=np.bincount(who.ravel(),minlength=len(kinds)+1);seen=np.bincount(ids.ravel(),minlength=len(tubes)+1)
         for j,n in enumerate(kinds,1):
             m=who==j;s=int(sizes[j])
-            if s>=60:y,x=np.nonzero(m);over.append(dict(k=k,t=t,name=n+' (body)',pixels=s,cut=False,where=angle(x.mean(),y.mean()),approx=False,box=(int(x.min()),int(y.min()),int(x.max()),int(y.max()))))
+            if s>=60:y,x=np.nonzero(m);over.append(dict(k=k,t=t,name=n+' (body)',pixels=s,front=bool((m&FRONT).sum()*2>=s),cut=False,where=angle(x.mean(),y.mean()),approx=False,box=(int(x.min()),int(y.min()),int(x.max()),int(y.max()))))
         closed=float(((far>=SKY)&above&~hole).sum()/above.sum())<.1
         for i in f['lit']:
             if ground[i]:continue
@@ -227,7 +249,7 @@ for k,f in enumerate(frames):
             if seen[i+1]<8:continue
             see=ids==i+1;on=int((see&~hole&~near).sum())
             if on>=8:
-                y,x=np.nonzero(see&~hole&~near);over.append(dict(k=k,t=t,name=label(i),pixels=on,cut=int(((bare==i+1)&~near).sum())-int((see&~near).sum())>on*.15,where=angle(x.mean(),y.mean()),approx=tubes[i]['spin'] is not None,box=(int(x.min()),int(y.min()),int(x.max()),int(y.max()))))
+                y,x=np.nonzero(see&~hole&~near);over.append(dict(k=k,t=t,name=label(i),pixels=on,front=bool((see&~hole&~near&FRONT).sum()*2>=on),cut=int(((bare==i+1)&~near).sum())-int((see&~near).sum())>on*.15,where=angle(x.mean(),y.mean()),approx=tubes[i]['spin'] is not None,box=(int(x.min()),int(y.min()),int(x.max()),int(y.max()))))
 lane=[]
 for i,t in enumerate(tubes):
     p,q=ends(t);s=np.linspace(0,1,4001)[:,None];c=p+(q-p)*s
@@ -247,25 +269,27 @@ def put(rows,make,gap):
             g,k,bx=make(r);g=dict(name=r[0].get('name','gap'),start=round(r[0]['t'],2),end=round(r[-1]['t'],2),**g)
             if reason:rep['intended'].append({**g,'reason':reason})
             elif g.get('lit') is False:rep['unlit'].append(g)
-            else:rep['candidates'].append(g);pics.append((g['name']+' '+clock(frames[k]['t']),k,bx))
+            else:rep['candidates'].append(g);pics.append((g['name'],clock(frames[k]['t']),k,bx))
 def hole_row(r):b=max(r,key=lambda x:x['pixels']);return dict(screenPercent=round(100*b['pixels']/W/H,2),where=[p[1] for p in b['parts']],lit=any(x['lit'] for x in r)),b['k'],[p[2] for p in b['parts']]
 def tube_row(r):
     by=collections.Counter()
     for x in r:by[x['k']]+=x['pixels']
-    k=by.most_common(1)[0][0];bx=[x for x in r if x['k']==k];return dict(screenPercent=round(100*by[k]/W/H,2),where=[bx[0]['where']],throughScenery=any(x['cut'] for x in r),angleIsEstimate=bx[0]['approx']),k,[x['box'] for x in bx]
+    k=by.most_common(1)[0][0];bx=[x for x in r if x['k']==k];return dict(screenPercent=round(100*by[k]/W/H,2),where=[bx[0]['where']],inFrontWhereNotesComeOut=any(x['front'] for x in r),**(dict(size=extent(r[0]['name'][:-7])) if r[0]['name'].endswith(' (body)') else {}),throughScenery=any(x['cut'] for x in r),angleIsEstimate=bx[0]['approx']),k,[x['box'] for x in bx]
 put(gaps,hole_row,max(1.3,1.3/a.hz))
 for n in sorted({x['name'] for x in over}):put([x for x in over if x['name']==n],tube_row,max(2.6,1.3/a.hz))
 (O/'report.json').write_text(json.dumps(rep,ensure_ascii=False,indent=1),'utf-8')
 if pics:
     pics=pics[:24];o=Image.new('RGB',(W*4,(H+16)*(-(-len(pics)//4))),(20,20,20));dr=ImageDraw.Draw(o)
-    for i,(c,k,bx) in enumerate(pics):
-        x,y=i%4*W,i//4*(H+16);im=np.zeros((H,W,3),np.uint8);show=layer(k,'show');im[...]=(255-show)[...,None]//5;im[show>127]=(255,0,200);im[layer(k,'ids')>0]=(255,220,60);o.paste(Image.fromarray(im),(x,y+16));dr.text((x+4,y+2),c.encode('ascii','ignore').decode(),fill='white')
+    for i,(c,when,k,bx) in enumerate(pics):
+        x,y=i%4*W,i//4*(H+16);im=np.array(layer(k,'look'));bo=number[layer(k,'body')];im[bo>0]=im[bo>0]//2+np.uint8([45,45,45])
+        if c.endswith(' (body)'):w=bo==kinds.index(c[:-7])+1;im[w]=layer(k,'look')[w]//3+np.uint8([120,50,170])
+        im[layer(k,'show')>127]=(255,0,200);im[layer(k,'ids')>0]=(255,220,60);o.paste(Image.fromarray(im),(x,y+16));dr.text((x+4,y+2),c+' '+when,fill='white')
         for b in bx:dr.rectangle([x+b[0]-3,y+13+b[1],x+b[2]+3,y+19+b[3]],outline=(0,255,120))
     o.save(O/'candidates.png')
 del raw,show,ids,bare,far,body,alone
 (O/'pixels.bin').unlink();(O/'pixels.bin.notes').unlink();(O/'job.json').unlink()
 print(f"{name}  {environment}  {len(frames)} moments checked")
-def line(g):return f"{'empty background' if g['name']=='gap' else g['name']}  {clock(g['start'])}~{clock(g['end'])}  {g['screenPercent']}% of the screen  angle right/up {g['where'][0]}"
+def line(g):return f"{'empty background' if g['name']=='gap' else g['name']}  {clock(g['start'])}~{clock(g['end'])}  {g['screenPercent']}% of the screen  angle right/up {g['where'][0]}"+('  in front, where notes come out' if g.get('inFrontWhereNotesComeOut') else '')+(f"  size x {g['size']['xM'][0]}~{g['size']['xM'][1]}m, height {g['size']['topM']}m, z {g['size']['zM'][0]}~{g['size']['zM'][1]}m" if g.get('size') else '')
 for n in dict.fromkeys(g['name'] for g in rep['candidates']):
     q=[g for g in rep['candidates'] if g['name']==n]
     for g in q[:4]:print('  candidate ',line(g),'' if n=='gap' else 'shows through the scenery' if g['throughScenery'] else 'shows over the scenery','(rotation is an estimate)' if g.get('angleIsEstimate') else '')

@@ -39,7 +39,7 @@ public static class Backdrop {
     int Body(Color32 c)=>c.b<226||c.b>234?-1:(int)Math.Round((c.r-8)/8.0)+30*(int)Math.Round((c.g-8)/8.0);
     byte[] Wide(ushort[] q){var o=new byte[q.Length*2];Buffer.BlockCopy(q,0,o,0,o.Length);return o;}
     void Depth(byte[] o){Graphics.Blit(zt,zf);RenderTexture.active=zf;zx.ReadPixels(new Rect(0,0,W,H),0,0);zx.Apply();var z=zx.GetPixelData<float>(0);float n=cam.nearClipPlane,r=cam.farClipPlane;for(int i=0;i<o.Length;i++){float e=n*r/(z[i]*(r-n)+n);o[i]=(byte)Mathf.Clamp(e*.5f,0,255);}}   // metres / 2
-    byte[] far=new byte[W*H],show=new byte[W*H],open=new byte[W*H];ushort[] id=new ushort[W*H],bare=new ushort[W*H],bodies=new ushort[W*H];   // numbers need two bytes, some environments hold hundreds of parts
+    byte[] look=new byte[W*H*3],far=new byte[W*H],show=new byte[W*H],open=new byte[W*H];ushort[] id=new ushort[W*H],bare=new ushort[W*H],bodies=new ushort[W*H];   // numbers need two bytes, some environments hold hundreds of parts
     using(var o=new BinaryWriter(File.Create(job.output)))foreach(var f in job.frames){
       var on=new HashSet<int>(f.prefabs);for(int i=0;i<made.Length;i++)if(made[i])made[i].SetActive(on.Contains(i));
       foreach(var p in f.props){var c=new Vector4(p.v.Length>0?p.v[0]:0,p.v.Length>1?p.v[1]:0,p.v.Length>2?p.v[2]:0,p.v.Length>3?p.v[3]:0);
@@ -54,7 +54,8 @@ public static class Backdrop {
       for(int i=0;i<own.Length;i++)open[i]=(byte)Mathf.Clamp(((own[i].r-two[i].r)+(two[i].g-own[i].g)+(own[i].b-two[i].b))/3,0,255);   // the map's scenery alone
       if(lit.Count>0){var c=Shot(1<<S|1<<E|1<<T,new Color(1,0,1,0));var d=Shot(1<<E|1<<T,Color.black);
         for(int i=0;i<c.Length;i++){int k=Id(c[i]);if(k>=0&&lit.Contains(k)&&(c[i].r!=a[i].r||c[i].g!=a[i].g||c[i].b!=a[i].b))id[i]=(ushort)(k+1);k=Id(d[i]);if(k>=0&&lit.Contains(k))bare[i]=(ushort)(k+1);}}
-      o.Write(show);o.Write(Wide(id));o.Write(Wide(bare));o.Write(far);o.Write(Wide(bodies));o.Write(open);}
+      o.Write(show);o.Write(Wide(id));o.Write(Wide(bare));o.Write(far);o.Write(Wide(bodies));o.Write(open);
+      var seen=Shot(1<<S,Color.black);for(int i=0;i<seen.Length;i++){look[i*3]=seen[i].r;look[i*3+1]=seen[i].g;look[i*3+2]=seen[i].b;}o.Write(look);}   // the scenery as it looks, for the picture only
     File.WriteAllLines(job.output+".notes",notes.ToArray());cam.targetTexture=null;RenderTexture.active=null;bundle.Unload(true);Debug.Log("BACKDROP OK frames "+job.frames.Length);
   }
 }

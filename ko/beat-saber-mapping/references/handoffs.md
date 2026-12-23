@@ -56,7 +56,7 @@ python -B scripts/mapping_progress.py DIR --song 7 --recording DIR/build/song.eg
 1. **난이도 파일** — 채보의 사본에 무대 파일의 `basicBeatmapEvents`와 `customData`를 더해. 목록은 이어 붙여 박 순서로 정렬하고 `materials`는 합쳐. 무대의 제작 코드를 받았으면 `Stage.merge(채보)`가 이걸 해 줘. 노트, 벽, BPM 이벤트는 채보 그대로 둬.
 2. **`Info.dat`** — 무대 담당이 고른 환경과 표지, 판본마다 파일명, 표시명, NJS, 점프 오프셋을 적어. 쓴 모드는 판본마다 선언해. **Noodle Extensions와 Vivify는 `_requirements`에, Chroma는 `_requirements`나 `_suggestions`에 있어야 게임에서 켜져.** 음원 파일과 `_songTimeOffset`은 등록한 것을 써.
 3. **ZIP** — `Info.dat`, 난이도 파일, 음원, 표지와 쓰는 번들을 폴더 없이 맨 위에 넣어. 번들은 `bundle-check.json`의 `colorSpace`가 `Linear`인지 먼저 봐. `stage-sources.json`의 `zip` 이름으로 `DIR`에 둬. 채보 전용은 `DIR` 밖의 ZIP 폴더에 둬.
-4. **검사** — 아래를 돌리고 [완성본을 본 뒤](quality.md) `--inspect`와 `--final`로 끝내. 걸리면 만든 담당에게 돌려보내고 1번부터 다시 묶어. 가림 검사는 무대가 있으면 난이도마다 180초 안쪽으로 나눠 돌려. 채보 폴더와 합친 폴더에 각각 `Info.dat`를 둬. `findings`의 시각에 정말 가리는지 보고, 도구가 못 읽는 메시·셰이더·영상은 미확인으로 남겨.
+4. **검사** — 아래를 돌리고 [완성본을 본 뒤](quality.md) `--inspect`와 `--final`로 끝내. 걸리면 만든 담당에게 돌려보내고 1번부터 다시 묶어. 가림 검사는 무대가 있으면 난이도마다 180초 안쪽으로 나눠 돌려. 채보 폴더와 합친 폴더에 각각 `Info.dat`를 둬. 앞 폴더의 것은 합친 `Info.dat`에서 모드 선언과 번들 항목만 뺀 사본이야. 환경이나 NJS가 다르면 비교하지 않고 멈춰. `findings`의 시각에 정말 가리는지 보고, 도구가 못 읽는 메시·셰이더·영상은 미확인으로 남겨. 종료 코드 3은 모양이 전부 Vivify 번들 안에 있어 판정하지 못했다는 뜻이야. 통과로 적지 말고 렌더한 화면에 노트를 겹쳐서 봐.
 
 ~~~sh
 python -B -X utf8 scripts/map_loudness.py DIR/01.zip --check

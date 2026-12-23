@@ -131,6 +131,7 @@ def fetch(folder, *, local_only=False):
                 if scope.get("task") != "chart":
                     row.update(decision="pending", lyrics={"mode": "", "reason": ""}, scenes=[], development="")
                     row.pop("repetition", None)
+                    row.pop("mvChanges", None)
             row["media"] = media
             acquired[key] = [item["path"] for item in media]
         except (OSError, ValueError) as err:
@@ -234,6 +235,21 @@ def check_video_end(settings, row):
         require(end == row["endVideoAt"], "Cinema endVideoAt differs from the review")
 
 
+def check_changes(row):
+    """Only that each noted change has an answer. How many there are never decides anything."""
+    found = row.get("mvChanges")
+    if filled(found):
+        return
+    require(isinstance(found, list) and found,
+            "mvChanges is missing. List the video's big changes of place, situation or mood, or write one sentence "
+            "when it has none. Read references/stage-review.md#뮤비의-큰-변화를-빠뜨리지-않기. Do not add scenes to pass this")
+    for item in found:
+        require(isinstance(item, dict) and seconds(item.get("at")) and filled(item.get("change"))
+                and filled(item.get("stage")) != filled(item.get("keep")),
+                "Each mvChanges entry needs at (video seconds), change, and either stage (how it is carried over) "
+                "or keep (why the stage stays)")
+
+
 def check_row(folder, source, row, stamp, scope, *, complete=False, legacy=False):
     automatic = scope["mode"] == "unattended"
     validate_source(row, stamp, automatic)
@@ -265,6 +281,8 @@ def check_row(folder, source, row, stamp, scope, *, complete=False, legacy=False
                 "Compare playback and a stage without video for the same cue")
     scene_review.plan(row, complete=complete, legacy=legacy)
     if not legacy:
+        if choice == "reference" and source["kind"] != "still":
+            check_changes(row)
         mode, silent = row["lyrics"]["mode"], source.get("omitLyrics", False)
         require(mode != "omit" or silent, "Leave lyrics out only for songs in the request's omitLyrics list")
         require(not silent or mode in ("omit", "instrumental"), "The request asks to leave this song's lyrics out")
@@ -712,6 +730,9 @@ def video_note(source, row):
     choice = row["decision"]
     if choice == "skip" and source["kind"] != "still":
         return "뮤비를 쓰지 않음: " + row["reason"].strip()
+    if choice == "reference" and isinstance(row.get("mvChanges"), list):
+        kept = [f"{q['at']:g}초({q['keep'].strip()})" for q in row["mvChanges"] if filled(q.get("keep"))]
+        return "뮤비의 장면을 따름" + (". 옮기지 않은 큰 변화: " + ", ".join(kept) if kept else "")
     return dict(use="영상을 직접 재생", reference="뮤비의 장면을 따름", skip="정지화면이라 따르지 않음").get(
         choice, "보류: " + str(row.get("blocker", "")).strip())
 

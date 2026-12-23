@@ -12,6 +12,11 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from stage_cues import Clock, clean, digest, require, vec
 
+def hides(entry):
+    """An entry that only switches off a built-in object. It adds nothing to project."""
+    return set(entry) == {"id", "lookupMethod", "active"} and entry["active"] is False
+
+
 KEYS = ("version", "colorNotes", "bombNotes", "sliders", "burstSliders", "obstacles",
         "bpmEvents", "rotationEvents", "njsEvents", "waypoints")
 FIELDS = ("_difficulty", "_difficultyRank", "_beatmapFilename",
@@ -131,6 +136,11 @@ def audit(before, result, info_before, info, chart_name, proof=None, bundle=None
     layer = additions(before, result)
     cd = layer["customData"]
     mats = cd.get("materials", {})
+    added = cd.get("environment", ())
+    require(all("geometry" in e or hides(e) for e in added),
+            "Unsupported environment edit. Only switched-off built-in objects are read here. Review the rest separately")
+    hidden = [e for e in added if "geometry" not in e]
+    made = [e for e in added if "geometry" in e]
     objs, fake = {}, {}
     anim, paths = defaultdict(list), {}
     started, stopped, props = {}, {}, []
@@ -139,8 +149,10 @@ def audit(before, result, info_before, info, chart_name, proof=None, bundle=None
     for m in mats.values():
         require(set(m)=={"shader","color"} and m["shader"]=="Glowing" and vec(m["color"],4)[3]==0,
                 "Check material type or bloom alpha")
-    require({e["geometry"]["material"] for e in cd.get("environment",())}==set(mats),"Orphan material")
-    for obj in cd.get("environment", ()):
+    require({e["geometry"]["material"] for e in made}==set(mats),"Orphan material")
+    if hidden:
+        required.add("Chroma")
+    for obj in made:
         require(set(obj)=={"geometry","track","position","scale","localRotation"} and
                 set(obj["geometry"])=={"type","material","collision"}, "Unknown geometry field")
         t = obj["track"]
@@ -277,7 +289,7 @@ def audit(before, result, info_before, info, chart_name, proof=None, bundle=None
     last = clock.second(max(ends))
     require(end is None or last<=end+1e-5, "Effect crosses cut")
     return dict(chart=chart_name, gameplay=gameplay(result), layer=digest(layer),
-                tracks=len(anim), geometry=len(objs), fakes=len(fake), prefabs=len(started),
+                tracks=len(anim), geometry=len(objs), switchedOff=len(hidden), fakes=len(fake), prefabs=len(started),
                 lights=len(layer["basicBeatmapEvents"]), cleared=sorted(groups),
                 lastSec=round(last,6), requirements=sorted(required),
                 checked="v3 generated layer, source gameplay and bindings. No visibility or runtime claim")
