@@ -37,6 +37,7 @@ class Cases(Fixture):
         self.c = self.work / "stage.dat"
         for p in (self.a, self.b, self.c):
             p.write_text(p.name, encoding="utf-8")
+        self.b.write_text(json.dumps(dict(version="3.3.0", colorNotes=[dict(b=4, x=1, y=0, c=0, d=1)])), encoding="utf-8")
 
     def progress(self, key="1"):
         return register(self.prog.Progress(self.root, key), self.root, b"music")
@@ -526,6 +527,49 @@ class Cases(Fixture):
             self.assertEqual(job.handoff("stage")["guidance"][-1], updated)
             self.assertEqual(job.handoff("chart")["guidance"], chart["guidance"])
         self.assertEqual(before, {p: p.read_bytes() for p in job.root.iterdir()})
+
+    def test_handoff_names_the_next_step_for_each_role(self):
+        self.start()
+        job = self.progress()
+        self.assertIn("**1. ", job.handoff("main")["step"]["row"])
+        job.save("brief", "ready", "합의 대기", [self.a])
+        main, chart, stage = (job.handoff(r)["step"] for r in ("main", "chart", "stage"))
+        self.assertEqual(main["waitingFor"], ["agreement"])
+        self.assertIn("**2. ", chart["row"])
+        self.assertNotEqual(chart["read"], stage["read"])
+        self.assertNotIn("waitingFor", chart)
+        for role in ("chart", "stage"):
+            job.save(role, "working", "Pause", agent=role, analyzed="0:00-0:20")
+            self.assertEqual(job.handoff(role)["step"]["waitingFor"], ["agreement"])
+        job.save("brief", "ready", "Build", [self.a], reopen=True)
+        self.assertIn("**3. ", job.handoff("chart")["step"]["row"])
+        self.assertIn("**4. ", job.handoff("stage")["step"]["row"])
+        self.assertNotIn("waitingFor", job.handoff("stage")["step"])
+        self.assertEqual(job.handoff("main")["step"]["waitingFor"], ["chart", "stage"])
+        self.assertIn("--handoff stage", job.handoff("stage")["afterSummary"])
+        for number in (5, 6):
+            self.assertIn(f"**{number}. ", self.prog.step_guide("main", number)["row"])
+
+    def test_empty_chart_cannot_be_ready_and_saves_stay_short(self):
+        self.start()
+        job = self.progress()
+        job.save("brief", "ready", "Share", [self.a])
+        empty = self.work / "Expert.dat"
+        empty.write_text(json.dumps(dict(version="3.3.0", colorNotes=[])), encoding="utf-8")
+        for files, reason in (([empty], "No notes"), ([self.a], "difficulty files")):
+            with self.assertRaisesRegex(ValueError, reason):
+                job.save("chart", "ready", "Merge", files, analyzed="0:00-0:20")
+        empty.write_text("{", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Unreadable chart"):
+            job.save("chart", "ready", "Merge", [empty], analyzed="0:00-0:20")
+        out = io.StringIO()
+        argv = ["mapping_progress.py", str(self.root), "--song", "1", "--save", "chart", "--state", "working",
+                "--next", "Bar 9"]
+        with patch.object(sys, "argv", argv), contextlib.redirect_stdout(out):
+            self.prog.main()
+        shown = json.loads(out.getvalue())
+        self.assertNotIn("files", shown["1"]["chart"])
+        self.assertIn("--handoff chart", shown["afterSummary"])
 
     def test_handoff_preserves_interrupted_work_and_stale_inputs(self):
         self.start()

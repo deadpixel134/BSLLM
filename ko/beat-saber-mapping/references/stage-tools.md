@@ -53,6 +53,31 @@ python -B -X utf8 scripts/stage_audit.py "project/two-shores/before/ExpertPlusLi
 6. `layer()`로 별도 데이터를 살피고 `merge(chart)`가 돌려준 새 객체를 프로젝트 사본에만 써. 채보가 아직 없으면 `merge({"version":"3.3.0"})`의 결과를 `stage/` 폴더의 난이도 파일로 저장해 넘겨. 효과가 실패하면 해당 호출에서 만들던 이름과 중간 항목은 되돌아가. 잘못된 키를 고쳐 같은 이름으로 다시 시도할 수 있어. 여러 호출을 한 묶음으로 되돌리려면 새 Stage에 그 소절을 다시 구성해. 원본 채보와 Info를 먼저 보존해. [stage_audit.py](../scripts/stage_audit.py)는 같은 파일명의 두 사본과 각 폴더의 `Info.dat`를 읽어 **이 도구가 추가한 v3 부분**을 검사해. 채보가 없으면 원본 자리에 빈 `{"version":"3.3.0"}` 파일을 둬. 원본과 결과에서 새 채보를 역으로 만들어 비교하지 마. 채점 데이터·시계·기존 트랙이 달라졌거나 등장 후 정리되지 않는 상태가 있으면 원인을 먼저 해결해. 중복 트랙과 채널은 비어 있는 이름·그룹으로 다시 설계해.
 7. 검사에 통과해도 실행과 화면은 확인 전이야. [시야 계산](stage-scene.md), [눈별 읽힘·잔상 및 실제 설치 전 검사](checks.md)를 별도로 거쳐. 입력이 안 맞는 버전이나 추가 명령을 지원한다고 가정하지 마.
 
+### 함수와 검사 조건
+
+소스를 열지 않고 쓸 수 있게 정리한 표야. 시각은 모두 음원 초, 길이는 미터, 색은 0~1의 `(r, g, b)`야.
+
+| 호출 | 쓰는 법 |
+|---|---|
+| `Clock(bpm, changes=(), zero=0)` | `changes`는 채보의 `bpmEvents` 형식인 `{"b", "m"}` 목록이야. `beat(초)`와 `second(박)`으로 바꿔. |
+| `light(sec, group, rgb=None, intensity=1)` | 그룹 0~4. `rgb`를 빼면 꺼져. |
+| `spin(sec, side, speed=0, clockwise=True)` | `side`는 2 또는 3, 속도는 0~4. 0이면 멈춰. |
+| `shape(name, pos, size, rgb, envelope, roll=0, path=None, primitive="Cube", *, anchor=(0.5, 0.5))` | `envelope`은 `(초, 배율)` 또는 `(초, 폭, 높이, 깊이 배율)`이고 처음과 끝은 0. `path`는 `(초, x, y, z)`이고 첫 위치가 `pos`와 같아야 해. `primitive`는 `Cube`나 `Sphere`. |
+| `ribbon(name, pos, size, rgb, envelope, roll=0, offsets=None)` | `envelope`은 `(초, 0~1)`이고 처음과 끝은 0. 시작이 6박 이후여야 해. `offsets`는 `(초, dx, dy, dz)`. |
+| `prefab(name, asset, start, end, position=(0, 0, 0))` | `asset`은 번들 안의 `assets/….prefab`. |
+| `surface(asset, start, end, curves)` | `assets/….mat`의 Float만 바꿔. `curves`는 `{"_Name": [(초, 값), …]}`이고 처음과 끝은 0. |
+| `lettering(stage, label, line, start, end, rgb, …)` | `stage_lettering`의 함수야. 폭 합계 × `height`가 28을 넘으면 줄을 나눠. |
+| `layer()`, `requirements()`, `merge(chart)` | 만든 부분, 필요한 모드, 합친 새 채보를 돌려줘. |
+
+`stage_audit.py 이전.dat 이후.dat`는 다음을 봐. 파일명이 같고 폴더가 달라야 하며 두 폴더에 `Info.dat`가 있어야 해.
+
+- 노트, 벽, BPM 이벤트와 원래 있던 연출이 그대로인지
+- 켠 조명과 회전을 끝에서 껐는지, 도형과 프리팹이 사라지는지
+- 쓴 모드가 `Info.dat`에 선언됐는지, 이미 쓰는 조명 그룹을 건드리지 않았는지
+- `_songTimeOffset`이 0인지. 0이 아니면 박을 따로 대조해야 해
+
+`Unsupported …`와 `Review …`로 시작하는 오류는 결함이라는 판정이 아니라 **이 도구가 검사하지 못하는 형식**이라는 뜻이야. 통과시키려고 연출을 바꾸지 마. `Stage`로 만들지 않은 부분은 `stage_review.py`와 화면으로 확인하고, 못 본 것은 미확인으로 남겨.
+
 ### 장식이 붙어 있는 곳에서 드러내기
 
 [앞뒤 장면을 정한 뒤](stage-entrances.md) 긴 난간에 빛이 걸려 선을 따라가는 경우를 보자. `scripts`에서 아래 예시를 실행하면 왼쪽 끝은 난간에 붙어 있고, 폭이 늘어나는 동안 굵기는 유지돼. 이 동작을 풍경 전체의 등장으로 반복하지 마.

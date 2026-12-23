@@ -12,7 +12,7 @@ Work [interactively](../SKILL.md) unless the user asked for unattended work. Whe
 - Leave the viewpoint fixed. Before adding or increasing translation, roll, tilt, rotation or shake, specify the duration and direction and offer a stationary version. A request for maximal intensity alone never grants this choice.
 - Compare a short proof with full-song work only if the choice is open. For full-song delivery, validate the chosen phrases in the final export.
 
-Save a confirmed brief with its recording, source times, musical roles, selected stage treatment, fixed elements, exclusions, deliverables and validation criteria under the project's `docs/intent/` if appropriate. Keep project details out of the installed skill. Follow any agreed session boundary.
+Save a confirmed brief with its recording, source times, musical roles, selected stage treatment, fixed elements, exclusions, deliverables and validation criteria under the project's `docs/intent/` if appropriate. Keep project details out of the installed skill. Add the same agreement to `DIR/brief.json` and save it with `--save brief --reopen`. **Once the user confirms, start building in the same turn.** Stop there only if the user chose a separate session.
 
 ## Set a range after studying the phrase
 
