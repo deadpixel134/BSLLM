@@ -910,7 +910,7 @@ def main():
             print("Not complete. Blocked songs: " + ", ".join(result["blocked"]), file=sys.stderr)
             sys.exit(3)
     except (OSError, ValueError, OverflowError, KeyError, TypeError, BadZipFile) as error:
-        parser.error(str(error))
+        parser.exit(2, f"{parser.prog}: error: {error}\n")
 
 
 if __name__ == "__main__":

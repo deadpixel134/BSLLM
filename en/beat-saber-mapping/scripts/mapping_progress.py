@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 from tempfile import NamedTemporaryFile
 from zipfile import BadZipFile
 
@@ -19,15 +20,53 @@ ROLES = ("brief", "chart", "stage", "package", "install")
 
 
 SKILL = Path(__file__).resolve().parents[1] / "SKILL.md"
+SKILL_DOCS = SKILL.parent / "references"
+
+
+NAMES = {"main": ("메인", "Lead"), "chart": ("채보", "Chart"), "stage": ("무대", "Stage")}
+
+
+def step_guide(role, number):
+    """The live row of the step table, with one command that prints every required section."""
+    rows = []
+    for line in SKILL.read_text(encoding="utf-8-sig").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        head = re.match(r"\*\*([0-9]+)\. .+?\*\* \(?(\w+)", cells[0])
+        if line.startswith("|") and len(cells) == 5 and head and int(head[1]) == number and (
+                head[2].casefold() in {n.casefold() for n in NAMES[role]}):
+            rows.append(cells)
+    req.require(len(rows) == 1, f"Read the step table in {SKILL} directly")
+    row, must, extra, run, leave = rows[0]
+    links = []
+    for link in re.findall(r"\]\((references/[^)]+)\)", must):
+        if "#" not in link:  # A document name alone would list headings.
+            text = (SKILL_DOCS / Path(link).name).read_text(encoding="utf-8-sig")
+            link = f"{Path(link).stem}:1-{len(text.splitlines())}"
+        links.append(link)
+    return dict(row=row, read=f'python -B "{Path(__file__).resolve().with_name("read_section.py")}" ' + " ".join(links),
+                readIf=extra, run=run, leave=leave)
+
+
+def played_notes(path):
+    """Number of notes, or None for a file that is no chart, such as v4 lights and audio data."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except ValueError as error:
+        raise ValueError(f"Unreadable chart {path.name}: {error}") from error
+    if not isinstance(data, dict) or "_difficultyBeatmapSets" in data or "_regions" in data:
+        return None
+    if "colorNotes" in data or "_notes" in data:
+        return len(data.get("colorNotes") or data.get("_notes") or ())
+    return 0 if str(data.get("version", data.get("_version", ""))).startswith(("2.", "3.")) else None
 
 
 def role_guidance(role):
     """Read the live role bullets. Never copy policy from a worker template or checkpoint."""
-    names = {"chart": ("채보", "Chart"), "stage": ("무대", "Stage")}
-    req.require(role in names, "Choose chart or stage")
+    req.require(role in NAMES, "Choose main, chart or stage")
     lines = SKILL.read_text(encoding="utf-8-sig").splitlines()
     selected = []
-    for labels in (("위임·재개", "Delegation"), ("제작 전", "Before building"), names[role]):
+    shared = ("무인과 대화형", "Unattended or interactive") if role == "main" else ("제작 전", "Before building")
+    for labels in (("위임·재개", "Delegation"), shared, NAMES[role]):
         prefixes = tuple(f"- **{label}**" for label in labels)
         matches = [line for line in lines if line.startswith(prefixes)]
         req.require(len(matches) == 1, f"Read {SKILL} directly. Check the role labels {labels}.")
@@ -214,6 +253,12 @@ class Progress:
             req.require(current.get("state") == "ready" or state == "blocked", f"Recheck {parent} before starting {role}")
             parents[parent] = req.fingerprint(current)
         outputs = list(files)
+        if state == "ready" and role == "chart":
+            counts = {p.name: played_notes(p) for p in outputs if p.suffix.lower() == ".dat" and p.is_file()
+                      and "lightshow" not in p.name.casefold()}
+            empty = [name for name, count in counts.items() if count == 0]
+            req.require(not empty, f"No notes in {', '.join(empty)}. Save --state working until the chart is finished")
+            req.require(any(counts.values()), "Give the finished difficulty files with --file")
         if state == "ready" and role in ("stage", "package", "install"):
             row = req.read(self.folder, req.REVIEW)[self.song]
             review.check_row(self.folder, self.source, row, self.stamp, self.scope, complete=role == "stage")
@@ -294,7 +339,7 @@ class Progress:
 
     def handoff(self, role):
         """One worker, one song. Keep the user's recorded scope separate from saved work."""
-        req.require(role in req.roles(self.scope) and role in self.dependencies("package"),
+        req.require(role == "main" or role in req.roles(self.scope) and role in self.dependencies("package"),
                     "Role outside assignment")
         status = brief_status(self.status())
         scope = {k: self.scope[k] for k in ("mode", "delivery", "task", "downloads", "variants",
@@ -309,7 +354,33 @@ class Progress:
         return dict(skill=str(SKILL), guidance=role_guidance(role), song=self.song, role=role,
                     directory=str(self.folder), zip=source["zip"], request=scope, media=media,
                     recording=self.shared_recording(),
-                    brief=status["brief"], sharedFiles=files, resume=status[role])
+                    brief=status["brief"], sharedFiles=files, resume=status if role == "main" else status[role],
+                    step=self.step(role, status), afterSummary=self.resume_command(role))
+
+    def step(self, role, status):
+        """Where this role stands according to the saved records."""
+        # The lead writes this marker while the user still has to confirm a choice.
+        pending = str(status["brief"].get("next", "")).strip().casefold().startswith(("합의 대기", "waiting for agreement"))
+        agreement = ["agreement"] if pending else []
+        if role != "main":
+            if status[role]["state"] == "ready":
+                return "ready"
+            studied = "heard" in status[role] or "analyzed" in status[role]
+            guide = step_guide(role, 2 if not studied else 3 if role == "chart" else 4)
+            return dict(guide, waitingFor=agreement) if studied and agreement else guide
+        if status["brief"]["state"] != "ready":
+            return step_guide(role, 1)
+        waiting = [r for r in self.dependencies("package") if status[r]["state"] != "ready"]
+        if waiting:
+            return dict(step_guide(role, 2), waitingFor=agreement or waiting)
+        if status["package"]["state"] != "ready":
+            return step_guide(role, 5)
+        return step_guide(role, 6)
+
+    def resume_command(self, role):
+        """The one command to run first after a summary, an interruption or a change of step."""
+        role = role if role in ("chart", "stage") else "main"
+        return f'python -B "{Path(__file__).resolve()}" "{self.folder}" --song {self.song} --handoff {role}'
 
     def status(self):
         order = ["brief", *self.dependencies("package"), "package"]
@@ -333,8 +404,9 @@ def main():
     p.add_argument("--song")
     action = p.add_mutually_exclusive_group()
     action.add_argument("--save", choices=ROLES)
-    action.add_argument("--handoff", choices=("chart", "stage"),
-                        help="Read current skill guidance, recorded scope and resume point for one --song")
+    action.add_argument("--handoff", choices=("main", "chart", "stage"),
+                        help="Read the role's current guidance, recorded scope, resume point and next step for one --song. "
+                             "Run this first after a summary or interruption")
     action.add_argument("--recording", type=Path, metavar="FILE",
                         help="Register the finished recording for all workers. Run again after a new export")
     p.add_argument("--lead", type=float, help="With --recording: seconds of silence added before the song, 0 for none")
@@ -351,7 +423,7 @@ def main():
     p.add_argument("--file", type=Path, action="append", default=[])
     p.add_argument("--roles", nargs="+", choices=("chart", "stage"))
     p.add_argument("--reopen", action="store_true")
-    p.add_argument("--brief", action="store_true", help="Show states, agents, next actions and recheck reasons")
+    p.add_argument("--brief", action="store_true", help="Show states, agents, next actions and recheck reasons. Saving always prints this short form")
     args = p.parse_args()
     try:
         if args.save:
@@ -370,7 +442,7 @@ def main():
             packet = Progress(args.folder, args.song).handoff(args.handoff)
             print(json.dumps(packet, ensure_ascii=False, separators=(",", ":")))
             return
-        result = {}
+        result, short = {}, args.brief
         for key in ([args.song] if args.song else req.roster(args.folder)[1]):
             work = Progress(args.folder, key)
             if args.save:
@@ -378,10 +450,13 @@ def main():
                           roles=args.roles, agent=args.agent, reopen=args.reopen,
                           heard=args.heard, analyzed=args.analyzed, solo=args.solo, checked=args.checked, anchors=args.anchor)
             status = work.status()
-            result[key] = brief_status(status) if args.brief else status
-        print(json.dumps(result, ensure_ascii=False, indent=None if args.brief else 2))
+            short = args.brief or bool(args.save)
+            result[key] = brief_status(status) if short else status
+            if args.save:
+                result["afterSummary"] = work.resume_command(args.save)
+        print(json.dumps(result, ensure_ascii=False, indent=None if short else 2))
     except (ValueError, KeyError, OSError, TypeError, OverflowError, BadZipFile) as error:
-        p.error(str(error))
+        p.exit(2, f"{p.prog}: error: {error}\n")
 
 
 if __name__ == "__main__":

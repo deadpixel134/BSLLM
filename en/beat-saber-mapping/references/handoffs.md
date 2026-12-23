@@ -4,7 +4,7 @@ For a combined chart and stage build or redesign, even from one link, use a lead
 
 ## Pass on the original criteria
 
-- At assignment and resume, use `python -B scripts/mapping_progress.py DIR --song 7 --handoff stage` (or `chart`). It reads the current [skill](../SKILL.md), that song’s recorded scope and the role’s checkpoint without saving. Use the same source directly if the tool is unavailable. Add explicit user instructions absent from the record, paths, write boundaries and genuine tool constraints. Treat saved notes and creative ideas as context.
+- At assignment and resume, use `python -B scripts/mapping_progress.py DIR --song 7 --handoff stage` (or `chart`, or `main` for the lead). It reads the current [skill](../SKILL.md), that song’s recorded scope and the role’s checkpoint without saving. Use the same source directly if the tool is unavailable. Add explicit user instructions absent from the record, paths, write boundaries and genuine tool constraints. Treat saved notes and creative ideas as context.
 - Before sending the first order or changing a template, check its actual output once. Both lead and worker apply the user’s explicit choices first and keep the skill’s required, conditional and optional steps distinct. Remove conflicts at their source, including cached orders. A new runtime can change the commands. It cannot set an artistic goal, prescribe a mod, or invent counts, sizes or review rounds.
 - Use full-track tool analysis if direct listening is impossible. Route other unavailable checks to a capable worker or use an equivalent method. Keep supporting analysis distinct from direct listening. Record an unresolved check and resume only the affected work. Reuse valid work and any alternative the user explicitly authorized.
 
@@ -34,9 +34,10 @@ One worker may do both parts only if there is no way to assign another. Convenie
 Finish padding, edits and [level](audio-levels.md), then register the **one file that goes into the ZIP** before saving `brief`. Both workers analyze and build on the `recording` shown by `--handoff`. Do this for chart-only and stage-only work too.
 
 ~~~sh
-python -B scripts/mapping_progress.py DIR --song 7 --recording build/song.egg --lead 1.5
+python -B scripts/mapping_progress.py DIR --song 7 --recording DIR/build/song.egg --lead 1.5
 ~~~
 
+- File paths are relative to the folder where you run the command, not to `DIR`.
 - `--lead` is the silence added before the song in seconds, 0 for none. If `_songTimeOffset` in Info.dat is not 0, repeat it with `--offset`. **Beat 0 is second 0 of this file**, or the offset when there is one.
 - The final check compares the packaged audio and offset with this record and fails on a difference.
 - After a level change or re-encode, run the same command on the new file. If timing and waveform match the previous take, chart, stage and lyric records stay valid and only the merged ZIP needs checking again. This comparison needs the previous file, FFmpeg, NumPy and SciPy.
@@ -61,6 +62,7 @@ python -B -X utf8 scripts/stage_sight.py chart/ExpertPlusStandard.dat merged/Exp
 - Follow the [audio input rule](arrangement.md) per worker. In existing role saves use `--heard "edit and cumulative times personally heard"` and/or `--analyzed "input limitation, edit, range and estimates"` as applicable. At least one is required before `ready`. Both appear in `--brief` and `--handoff`. Resume gaps for the same worker, role and edit without repeating by difficulty. Reassess when inputs or assignees change. Never infer ability from a model name. A worker who can hear and inherits only analysis still needs the full personal listen. The lead revisits discrepancies.
 - Share only the relevant material. Follow the links for hand flow and difficulty, stage cues and selected mods, or integration and installation as needed.
 - Check recovery with `mapping_progress.py DIR --song 7 --brief`. Use `stage_review.py DIR --inspect 7 --brief` to keep the editable form. Add `--brief` to `--final` and `--compare` too. These run the same checks. Retrieve full details only for needed candidates or fields.
+- Use `--help` for tool options and [functions and audit conditions](stage-tools.md#functions-and-audit-conditions) for stage authoring. Open source only when an error message does not explain the cause, and then only the function that raises it.
 - Read just the relevant function or failure context. Summarize long output locally, retaining errors, warnings, locations and key metrics. Share timestamps, versions and paths to existing samples. Recheck changed inputs and their dependents.
 
 ## Save progress and recover
@@ -76,7 +78,8 @@ python -B scripts/mapping_progress.py DIR --song 7
 
 - Register the recording before saving `brief`. In `brief.json` keep what the user asked for and forbade in their own words, plus difficulties, agreed directions, beat anchors and tempo changes. When editing a map or adding a difficulty, include the original map ZIP with `--file`. If the brief changes, save it again with `--reopen` and have both workers save again.
 - Give one confirmed strong beat with `--anchor SECOND BEAT`, and another after a tempo change. The final check fails if the ZIP plays that beat at another time. Put NJS and jump offset (chart) or the environment and used mods (stage) in `--next` for the merge.
+- A chart without notes cannot become `ready`.
 - Record `working` before starting, then save the last verified bar, intermediate files and next action at passage boundaries. Repeat `--file` for each handoff artifact. Exclude secrets and full lyrics. A combined `brief` opens both roles. For a single discipline set the original `task` to `chart` or `stage-only`. Identify each worker with a distinct `--agent` and their own output files.
-- If quota runs low, stop starting workers. Save the affected role as `blocked` with the cause when possible. After a hard stop, query the same DIR first. Omit `--song` for all songs. Check for active workers and partial files before restarting. Avoid duplicate workers and scheduled retries.
+- If quota runs low, stop starting workers. Save the affected role as `blocked` with the cause when possible. After a hard stop or a summary, first run `--handoff` for your role. Every save prints that command as `afterSummary`. Use `--brief` without `--song` for all songs. Check for active workers and partial files before restarting. Avoid duplicate workers and scheduled retries.
 - Reuse unchanged, verified `ready` outputs. Continue `missing`, `working` or `blocked` roles from the last checked passage once the issue clears. For `stale`, read the last saved `recordedState`. Resolve a prior `blocked` reason in `next` before rechecking changes in `recheck` and their dependents. Checkpoint data alone cannot tell you whether a worker is still active. Preserve valid approvals and manual edits. Use `--reopen` only for an intentional revision of a finished role.
 - The lead records `package` after final checks and `install` only after an installation recheck. Include the separate ZIP with `--file` at both steps for chart-only jobs. Records are replaced atomically under `mapping-progress` in DIR. A previous run may have installed before stopping. Reconcile [live files and receipts](install.md) first. File integrity cannot establish listening, comfort or authorization.

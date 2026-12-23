@@ -32,6 +32,31 @@ For ordinary depth tests, the screen first checks angular overlap, then projects
 
 `--near` and `--far` select the note approach. `cameraDepth.boundsM` gives the forward depth range of sampled stage boxes. With known camera planes, add `--camera-clip NEAR_M FAR_M` to locate affected tracks and times. `Outside` marks a whole box beyond a plane, `Crossing` a partial intersection. Unknown planes leave `checked` false. Compare stereo depth after enlarging and moving scenery back. Check Vivify meshes, shaders and runtime camera changes separately.
 
+## Functions and audit conditions
+
+Use this table instead of opening the source. Times are seconds of the recording, lengths are meters and colors are `(r, g, b)` from 0 to 1.
+
+| Call | Use |
+| --- | --- |
+| `Clock(bpm, changes=(), zero=0)` | `changes` lists `{"b", "m"}` like `bpmEvents`. Convert with `beat(second)` and `second(beat)`. |
+| `light(sec, group, rgb=None, intensity=1)` | Groups 0 to 4. Without `rgb` the group turns off. |
+| `spin(sec, side, speed=0, clockwise=True)` | `side` is 2 or 3, speed 0 to 4. 0 stops it. |
+| `shape(name, pos, size, rgb, envelope, roll=0, path=None, primitive="Cube", *, anchor=(0.5, 0.5))` | `envelope` rows are `(second, scale)` or `(second, x, y, z scale)`, 0 at both ends. `path` rows are `(second, x, y, z)` and start at `pos`. `primitive` is `Cube` or `Sphere`. |
+| `ribbon(name, pos, size, rgb, envelope, roll=0, offsets=None)` | `envelope` rows are `(second, 0 to 1)`, 0 at both ends. Start at beat 6 or later. `offsets` rows are `(second, dx, dy, dz)`. |
+| `prefab(name, asset, start, end, position=(0, 0, 0))` | `asset` is an `assets/….prefab` entry of the bundle. |
+| `surface(asset, start, end, curves)` | Changes Float properties of an `assets/….mat`. `curves` is `{"_Name": [(second, value), …]}`, 0 at both ends. |
+| `lettering(stage, label, line, start, end, rgb, …)` | From `stage_lettering`. Split a line when total width × `height` exceeds 28. |
+| `layer()`, `requirements()`, `merge(chart)` | Return the authored part, the needed mods and a new merged chart. |
+
+`stage_audit.py before.dat after.dat` needs the same filename in two folders, each with an `Info.dat`. It checks that
+
+- notes, walls, BPM events and existing effects are unchanged
+- lights and rotation are off at the end, and shapes and prefabs disappear
+- used mods are declared in `Info.dat` and occupied light groups stay untouched
+- `_songTimeOffset` is 0. Otherwise compare the beats separately
+
+Errors starting with `Unsupported …` or `Review …` mean that **this tool cannot check that form**. They are no verdict of a defect. Do not change the stage just to pass. Check parts made without `Stage` with `stage_review.py` and on the picture, and leave what you did not see as unverified.
+
 ## Build a Vivify bundle in linear color
 
 The game renders in linear color. Colors chosen in a Gamma project can look brighter and washed out in game.
