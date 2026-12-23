@@ -5,6 +5,7 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent / "references"
+SHORT = 4000  # Output below this is rarely cut, so it carries no notice.
 LIMIT = 27000  # UTF-8 bytes. Common agent shells replace longer output with a preview.
 
 
@@ -101,12 +102,28 @@ def collect(queries, root=ROOT, limit=LIMIT):
     return "\n".join(shown)
 
 
+def budget(text):
+    """Output tokens to allow, rounded up. Korean needs almost half a token per byte."""
+    return -(-len(text.encode("utf-8")) // 200) * 100
+
+
+def notice(text):
+    """An agent's own output cap cuts out the middle, so the first and the last line say how to notice."""
+    if len(text.encode("utf-8")) <= SHORT:
+        return text
+    *body, last = text.split("\n")
+    gap = ('If this output has a gap such as "tokens truncated", the missing part is unread. '
+           "Read that section again with a larger limit.")
+    tail = [gap, last] if last.startswith("NOT SHOWN YET") else [last, "END. " + gap]
+    return "\n".join([f"Allow at least {budget(text) + 200} output tokens for this command.", *body, *tail])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sections", nargs="+",
                         help="Any number of e.g. checks (headings), handoffs:5-9 or references/checks.md#a-heading")
     try:
-        print(collect(parser.parse_args().sections))
+        print(notice(collect(parser.parse_args().sections)))
     except (OSError, ValueError) as exc:
         parser.exit(2, f"{parser.prog}: error: {exc}\n")
 
