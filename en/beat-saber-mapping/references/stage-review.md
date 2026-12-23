@@ -56,7 +56,7 @@ Treat any proposed scene as a starting point. Study the music and scene before c
 
 The stage worker [studies the entire map recording](arrangement.md) and watches each assigned edit throughout. Revisit transitions and compare the first and final repetitions. Identify the sound, gesture, change of color or cut, and locate them on both clocks. A title or thumbnail cannot establish what happens in the scene. If asked to plan from supplied observations alone, credit the observer in `scene` and identify the limits. Check the actual edit before confirming playback. Before naming a mod, describe what the player should perceive while facing forward.
 
-**With a music video, following it is the default.** Find how color, place, subject, transitions and lettering change in each section and carry them over. The layout need not match. Without one, or with a still image, take color, texture and mood from the cover art and the changes between sections from the meaning of the lyrics. For an instrumental use its structure. Footage you have not obtained yet is not the same as a song without footage. Fetch it or ask first.
+**With a music video, following it is the default.** Find how color, place, subject, transitions and lettering change in each section and carry them over. This does not mean every cut. Just do not miss the [big changes](#do-not-miss-the-big-changes-of-the-video). The layout need not match. Without one, or with a still image, take color, texture and mood from the cover art and the changes between sections from the meaning of the lyrics. For an instrumental use its structure. Footage you have not obtained yet is not the same as a song without footage. Fetch it or ask first.
 
 Choose the [simplest combination](stage.md#choose-the-simplest-combination) that conveys that moment. Use the table when the choice is hard. Use no scores or quotas.
 
@@ -98,6 +98,23 @@ Toggle the movie over bright and dark scenes at the same song times. Check faces
 
 If the rate differs from 1, set `playbackSpeed` in both the review and the config. [Video seconds](https://github.com/Kevga/BeatSaberCinema/blob/163de5dc8b6167e7a5ab0c2276b3a7c1483f2a6c/BeatSaberCinema/Screen/PlaybackController.cs#L163-L180) equal `map seconds × playbackSpeed + offsetMs / 1000`. Give `endVideoAt` in video seconds and check that the fade leaves the last cue visible.
 
+### Do not miss the big changes of the video
+
+Only for songs with `decision` `reference`. Skip it for a `still`. From the primary video pick only the moments where **place, situation or mood changes greatly**. List them in `mvChanges` and decide whether the stage carries each one over or stays as it is. `at` is in video seconds. Say in `stage` how it is carried over, or give the reason for staying in `keep`. Use only one of the two.
+
+```json
+{"mvChanges":[
+  {"at":41,"change":"From the alley to a rooftop under an open sky","stage":"The side walls clear and only distant lights stay"},
+  {"at":78,"change":"The rooftop turns monochrome for a moment","keep":"The words are fast here and a color change would bury them"}
+]}
+```
+
+- **Do not match the number of cuts or scenes.** A new angle or framing of the same place is not a big change. When the video returns to an earlier scene, the stage may reuse its own.
+- A color, a light or one prop can be enough. Replace the whole background only when the change would not come across otherwise. The rule for [the simplest combination](stage.md#choose-the-simplest-combination) still holds.
+- Do not carry over a change that makes notes or lyrics hard to read.
+- If a moving video has no big change, write what you saw instead of a list, such as `"mvChanges":"They dance in the same room to the end"`. One scene may last the whole song.
+- The check only looks for an answer. Neither the count nor the share carried over decides anything. Never add scenes to raise a number.
+
 ### Link the phrase to the finished scene
 
 Add the following to each stage row. For vocal songs compare the words alone with the words plus a background reaction at one line. If the reaction adds nothing, use the words alone. Then [check every sung line](#check-every-sung-line).
@@ -138,7 +155,7 @@ For vocal songs show every line actually sung in this recording, [each return an
 {"lines":[[31.5,"Call me when it opens","track:call"],[40,null,"track:call"],[96,"Call me when it opens","track:answer"]]}
 ```
 
-These invented examples show `.sung.json` first, then `.shown.json`, in map beats. Enter harmony or decorative copies once and each return at its own beat. Leave out decorative text that is not sung. **Use `null` for a line you could not make out, and in the second file for one you placed but could not read on screen.** Never guess or delete the line. Targets are an active `track:name`, `asset:path` or `cinema`.
+These invented examples show `.sung.json` first, then `.shown.json`, in map beats. Enter harmony or decorative copies once and each return at its own beat. Leave out decorative text that is not sung. **Use `null` for a line you could not make out, and in the second file for one you placed but could not read on screen.** Never guess or delete the line. For a line you could not make out, show nothing rather than dots or question marks. Targets are an active `track:name`, `asset:path` or `cinema`.
 
 **Instrumentals need a `.sung.json` too**, with empty `lines` and the range searched for a voice in seconds of the packaged file. Cover it from start to end, not only where notes are. `how` is `listened` or `analyzed`. Humming or shouts that read as words make it a vocal song.
 

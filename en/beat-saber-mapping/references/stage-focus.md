@@ -44,7 +44,7 @@ Check the largest opening, entry and exit. Sample both eyes and representative h
 
 ## Keep the lights and lasers
 
-Keep the environment as it is wherever Vivify is not used. **By default switch off built-in structures that occupy the place of a Vivify scene.** The layout is enough to decide this without seeing the game. If a structure cannot be switched off, move the scene. Switch the floor off only when the scene continues below it, and `Spectrograms` only when they overlap. Keep the player's platform, lane, HUD and the parents of the lights and rings in use. Keep a structure that belongs to the scene and note why. If the stage covers notes, arrows, walls or HUD, adjust its position, size, timing, then brightness.
+Keep the environment as it is wherever Vivify is not used. **By default switch off built-in structures that occupy the place of a Vivify scene.** The layout is enough to decide this without seeing the game. If a structure cannot be switched off, move the scene. Switch the floor off only when the scene continues below it, and the sound-driven `Spectrograms` only when they overlap. **Do not take them for a floor pattern.** In Big Mirror and FitBeat they are rows of columns 6–7 m high on both sides, and other environments differ. Keep the player's platform, lane, HUD and the parents of the lights and rings in use. Keep a structure that belongs to the scene and note why. If the stage covers notes, arrows, walls or HUD, adjust its position, size, timing, then brightness.
 
 - `active: false` removes a structure for the whole song. If it overlaps only part of it, give the environment object a [`track`](https://heck.aeroluna.dev/environment/environment/), hold `scale` at `[0,0,0]` from creating the scene to destroying it, then restore it. Moving it away leaves it unverified.
 - If you do not know the structure or fear losing lights, look at `stage_environment.py --list` first. Without data or a clear answer, build on **Big Mirror** or **FitBeat**. Never copy a removal list from another map.
@@ -71,14 +71,14 @@ This applies only while a Vivify scene is shown. **If the conditions are not met
 - **Empty background** — Emptiness or a visible game background is no reason to act. Fix it only if **both** hold.<br>(1) The place was built as an enclosure or a continuous sky or ground, and it is broken there.<br>(2) Color from the game's background or lights actually shows through the break.<br>An example is a closed tunnel whose open end shows a flat patch of light. Close only that gap. Leave composition, brightness and other objects alone and add no props to fill space.
 - **Built-in lights and lasers** — Keep them by default. Switch one off only when it is confirmed to float over the scene as an unrelated shape or to show through a closed wall. Switch off just that light, just for that passage, and record the span and reason in [`kept`](stage-review.md#link-the-phrase-to-the-finished-scene). If it cannot be limited to a passage, that one light may stay off for the whole song. A color that matches the notes is no reason.
 
-After building, run [stage_backdrop.py](../scripts/stage_backdrop.py). It lists **candidates** for both without starting the game, in `report.json` and `candidates.png`.
+After building, run [stage_backdrop.py](../scripts/stage_backdrop.py). It lists **candidates** for both without starting the game, in `report.json` and `candidates.png`. It looks at vertical fields of view of 60° and 100° and puts the results in `vfov60` and `vfov100`. A headset may see the edge of a sky that a 60° view hides.
 
 ```text
 python -B -X utf8 scripts/stage_backdrop.py "MAP_FOLDER" --out "NEW_FOLDER"
 python -B -X utf8 scripts/stage_backdrop.py "MAP_FOLDER" --out "NEW_FOLDER" --intended "gap@80-95=light outside the window"
 ```
 
-- **A candidate is not a defect.** The tool cannot know the intent. Hold each one against the conditions and settle on **fixed, intended or unverified**. Never edit a stage to reach zero. A map with candidates left can be delivered.
+- **A candidate is not a defect.** The tool cannot know the intent. Do not decide by the name alone. `candidates.png` draws each candidate over the stage, so look at what it covers and in what shape. `in front, where notes come out` gives a place, not a defect. Hold each one against the conditions and settle on **fixed, intended or unverified**. Never edit a stage to reach zero. A map with candidates left can be delivered.
 - `gap` uses the empty background condition. Names marked as a body are structures, so use the [environment rule](#keep-the-lights-and-lasers). The rest use the light condition.
 - Use **intended** only when you can state why it was built that way, one scene at a time.
 - **Exit code 3 or `NOT JUDGED` is neither a pass nor a defect.** Report that range as unverified. Do not change the environment, tempo or format to satisfy this check.

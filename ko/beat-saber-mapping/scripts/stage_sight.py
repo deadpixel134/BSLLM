@@ -6,6 +6,7 @@ or readability in game. The original chart is never modified.
 """
 from __future__ import annotations
 import argparse
+import copy
 import json
 import math
 from collections import defaultdict
@@ -13,9 +14,34 @@ from pathlib import Path
 import sys
 
 import numpy as np
-from stage_audit import additions, audit, binding, read
+from stage_audit import additions, audit, binding, hides, read
 from stage_motion import jump_profile, map_jump
 from stage_cues import Clock, clean, require, vec
+
+BUNDLE = {"InstantiatePrefab", "DestroyObject", "SetMaterialProperty", "SetGlobalProperty", "SetCameraProperty",
+          "SetRenderingSettings", "CreateCamera", "CreateScreenTexture", "Blit", "SetAnimatorProperty", "AssignObjectPrefab"}
+
+
+class NotJudged(ValueError):
+    """This tool cannot read the stage. Neither a pass nor a defect."""
+
+
+def without_bundle(chart, info):
+    """Copies without Vivify events and bundle id. Bundle contents are outside this model."""
+    chart, info = copy.deepcopy(chart), copy.deepcopy(info)
+    events = chart.get("customData", {}).get("customEvents", [])
+    kept = [e for e in events if e["t"] not in BUNDLE]
+    if len(kept) != len(events):
+        chart["customData"]["customEvents"] = kept
+    root = info.get("_customData", {})
+    if "_assetBundle" in root:
+        root["_assetBundle"].pop("_windows2021", None)
+        if not root["_assetBundle"]:
+            root.pop("_assetBundle")
+        if not root:
+            info.pop("_customData")
+    return chart, info, sum(e["t"] == "InstantiatePrefab" for e in events)
+
 
 PRESET = Path(__file__).resolve().parents[1] / "references" / "stage-preset.json"
 
@@ -63,6 +89,8 @@ def animations(data):
         elif event["t"] == "AnimateTrack" and d["duration"]:
             tracks[d["track"]] = event["b"], d
     for obj in data.get("environment", []):
+        if hides(obj):
+            continue
         t = obj["track"]
         yield t, *tracks[t], obj, None
     for obj in data.get("fakeObstacles", []):
@@ -350,6 +378,15 @@ def clip_masks(lo, hi, planes):
 def measure(before, after, original, info, name, span, *, proof=None, bundle=None, fps=60,
             near=2.7, far=None, pad=None, cfg=None, prefix="", hud_depth=None, overlays=(), motion=False,
             player_offset=0., jump_distance=None, height_offset=0., camera_clip=None):
+    prefabs = None
+    if proof is None:
+        before, original, _ = without_bundle(before, original)
+        after, info, prefabs = without_bundle(after, info)
+    if prefabs:
+        new = additions(before, after)["customData"]
+        if not new.get("fakeObstacles") and all(hides(e) for e in new.get("environment", ())):
+            raise NotJudged("Every shape of this stage is inside the Vivify bundle, which this tool cannot read. "
+                            "Compare rendered frames with the notes instead and report what was not seen")
     audit_result = audit(before, after, original, info, name, proof, bundle)
     mode, diff = binding(info, name)
     profile = map_jump(info, diff, before, player_offset=player_offset,
@@ -491,7 +528,7 @@ def measure(before, after, original, info, name, span, *, proof=None, bundle=Non
                 prefix=prefix, activeTracks=tracks, sampledTracks=sampled, visibleFrames=len(seen),
                 approachPoints=n, jump=profile, croppedApproach=far < profile["approachStartM"],
                 wallsOutsideModel=len(before.get("obstacles",[])),
-                prefabsOutsideModel=audit_result["prefabs"], missingSamples=missing,
+                prefabsOutsideModel=audit_result["prefabs"] if prefabs is None else prefabs, missingSamples=missing,
                 frames={k:len(v) for k,v in totals.items()}, findings=problems,
                 needsReview=bool(problems or missing), noteCheck="sampled" if n else "no approach samples",
                 scope="Per-frame union across five viewpoints. Only notes have a margin, including direct overlap. "
@@ -558,6 +595,9 @@ def main():
                     camera_clip=a.camera_clip)
         print(json.dumps(out, ensure_ascii=False, indent=2, allow_nan=False))
         return int(a.strict and out["needsReview"])
+    except NotJudged as err:
+        print("stage sight not judged:", err, file=sys.stderr)
+        return 3
     except (ValueError, IndexError, KeyError, TypeError, AttributeError, OSError, OverflowError) as err:
         print("stage sight failed:", err, file=sys.stderr)
         return 2

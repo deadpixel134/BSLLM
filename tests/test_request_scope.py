@@ -133,7 +133,7 @@ class Workflow(Fixture):
         with patch.object(self.sr.stage_media, "inspect", side_effect=inspect):
             rows = self.start()
             first = rows["1"]
-            first.update(decision="reference", comparison="The cut skips drums", edit="different",
+            first.update(decision="reference", mvChanges="No big change", comparison="The cut skips drums", edit="different",
                          scene="First only", at=0.5)
             save(self.review, rows)
             self.cli(ok=False)

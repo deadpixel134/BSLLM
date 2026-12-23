@@ -21,7 +21,7 @@ VIDEO = dict(decision="use", edit="same", at=5, scene="Orange sunrise behind the
              stage="Cinema carries the skyline while Chroma accents the drums.",
              reason="The skyline frames the lanes.", fallback="Amber light sweep on the first verse",
              sync=[[2, 0], [32, 30], [62, 60]], offsetMs=-2000)
-REFERENCE = dict(decision="reference", edit="different", at=43, scene="편집본은 주황빛 하늘에서 엔딩으로 전환",
+REFERENCE = dict(decision="reference", mvChanges="The sky stays orange until the end card", edit="different", at=43, scene="편집본은 주황빛 하늘에서 엔딩으로 전환",
                  reason="The video omits the second verse.", stage="Chroma repeats the sunset palette.",
                  comparison="Playing the short video would leave the full-length outro dark.")
 SKIP = dict(decision="skip", edit="same", at=23, scene="Large lyrics fill the screen",
@@ -177,6 +177,29 @@ class ReviewCases:
         for field in ("blocker", "fallback"):
             save(self.review, {**rows, "6": {**rows["6"], field: ""}})
             self.cli(ok=False)
+
+    def test_big_video_changes_need_an_answer_not_a_count(self):
+        rows = self.init(REFERENCE)
+        move = dict(at=41, change="Alley to rooftop", stage="Side walls clear")
+        stay = dict(at=78, change="Turns monochrome", keep="Fast words would sink")
+        for good in ("One room to the end", [move], [stay], [move, stay]):
+            save(self.review, {**rows, "11": {**rows["11"], "mvChanges": good}})
+            self.cli()
+        for bad in (None, "", [], [dict(move, keep="Both")], [dict(at=41, change="No answer")],
+                    [dict(move, at="0:41")], [dict(stay, change=" ")]):
+            with self.subTest(bad=bad):
+                save(self.review, {**rows, "11": {**rows["11"], "mvChanges": bad}})
+                self.cli(ok=False)
+        without = {k: v for k, v in rows["11"].items() if k != "mvChanges"}
+        save(self.review, {**rows, "11": {**without, "decision": "skip"}})
+        self.cli()
+        sys.path.insert(0, str(self.scripts))
+        self.addCleanup(sys.path.remove, str(self.scripts))
+        import stage_review
+        source = dict(kind="mv")
+        self.assertIn("78", stage_review.video_note(source, dict(decision="reference", mvChanges=[move, stay])))
+        self.assertEqual(stage_review.video_note(source, dict(decision="reference", mvChanges=[move])),
+                         stage_review.video_note(source, dict(decision="reference")))
 
     def test_explicit_cinema_request(self):
         self.batch["11"]["required"] = True

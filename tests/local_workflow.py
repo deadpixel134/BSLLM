@@ -116,7 +116,7 @@ class Pipeline(Fixture):
         self.cli(ok=False)
         rows = json.loads(self.review.read_text(encoding="utf8"))
         for key, row in rows.items():
-            row.update(**scene(key), decision="reference", stage="Side lights follow the bass",
+            row.update(**scene(key), decision="reference", mvChanges="Bars keep moving", stage="Side lights follow the bass",
                        comparison="Preserve the color cue without a central screen", reason="Edited video")
             for note, receipt in zip(row["observations"], row["media"], strict=True):
                 note.update(at=1, mapAt=1, edit="different", scene="Test bars move during the sustained tone")
