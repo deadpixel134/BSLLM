@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 from tempfile import NamedTemporaryFile
 from zipfile import BadZipFile
 
@@ -121,6 +122,13 @@ class Progress:
         self.states, self.obstacle = {}, None
         self.reload()
 
+    def locate(self, path):
+        """A path from the current folder, or from the work folder when nothing is there."""
+        for place in (path, self.folder / path):
+            if place.is_file():
+                return place
+        raise ValueError(f"No such file: {path}. Looked in {Path.cwd()} and {self.folder}")
+
     def inputs(self):
         """Bind to this source and media, not to another worker's changing notes or ratings."""
         row = req.read(self.folder, req.REVIEW)[self.song]
@@ -187,6 +195,7 @@ class Progress:
         """Fix the finished recording that every worker uses. A pure level change keeps their work ready."""
         req.require(review.seconds(lead) and type(offset) in (int, float) and abs(offset) < float("inf"),
                     "Give --lead (seconds of silence added before the song, 0 for none) and --offset (_songTimeOffset)")
+        path = self.locate(path)
         old, stamp = self.recording, digest(path)
         note = "first registration"
         same = bool(old) and (old["lead"], old["offset"]) == (lead, offset)
@@ -254,7 +263,7 @@ class Progress:
             current = self.states.get(parent, {})
             req.require(current.get("state") == "ready" or state == "blocked", f"Recheck {parent} before starting {role}")
             parents[parent] = req.fingerprint(current)
-        outputs = list(files)
+        outputs = [self.locate(p) for p in files]
         if state == "ready" and role == "chart":
             counts = {p.name: played_notes(p) for p in outputs if p.suffix.lower() == ".dat" and p.is_file()
                       and "lightshow" not in p.name.casefold()}
@@ -374,7 +383,7 @@ class Progress:
             return step_guide(role, 1)
         waiting = [r for r in self.dependencies("package") if status[r]["state"] != "ready"]
         if waiting:
-            return dict(step_guide(role, 2), waitingFor=agreement or waiting)
+            return dict(step_guide(role, 2 if agreement else 5), waitingFor=agreement or waiting)
         if status["package"]["state"] != "ready":
             return step_guide(role, 5)
         return step_guide(role, 6)
@@ -462,4 +471,7 @@ def main():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
     main()

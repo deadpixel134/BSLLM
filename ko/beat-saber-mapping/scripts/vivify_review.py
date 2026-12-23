@@ -2,6 +2,7 @@
 import argparse
 import json
 from collections import Counter
+import sys
 from zipfile import BadZipFile, ZipFile
 
 PAIR = ("Vivify", "Noodle Extensions")
@@ -103,6 +104,9 @@ def review(package, members=()):
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package", help="Finished map ZIP")
     parser.add_argument("members", nargs="*", help="Intended Vivify v3 filenames in Info.dat")

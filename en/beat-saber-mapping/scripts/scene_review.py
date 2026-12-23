@@ -1,9 +1,13 @@
 """Compare planned musical cues with packaged events. Geometry matches are review prompts."""
 import argparse
 from collections import Counter, defaultdict
+from functools import lru_cache
 import hashlib
+from itertools import groupby
 import json
 import math
+import re
+import sys
 import unicodedata
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
@@ -11,15 +15,28 @@ from zipfile import BadZipFile, ZipFile
 if __package__:
     from . import chart_checks
     from .request_scope import filled, fingerprint, parse, prose, require
+    from .stage_cues import Clock
     from .stage_focus import direction
 else:
     import chart_checks
     from request_scope import filled, fingerprint, parse, prose, require
+    from stage_cues import Clock
     from stage_focus import direction
 
 
 def number(v):
     return type(v) in (float, int) and math.isfinite(v)
+
+
+STEADY = Clock(60)  # Without tempo changes an event ends at its beat plus its duration.
+
+
+def tempo(info, chart):
+    """The clock that tells on which beat an event ends. The game keeps the tempo of its start."""
+    try:
+        return Clock(info.get("_beatsPerMinute") or (info.get("audio") or {}).get("bpm"), chart["bpmEvents"])
+    except (KeyError, TypeError, ValueError):  # No v3 tempo changes, or a list that the chart checks cannot read either.
+        return STEADY
 
 
 def valid_target(value, text=False):
@@ -40,6 +57,12 @@ LYRICS = "lyrics"
 REACH = 4  # Beats between a vocal and its lettering. Entrances rarely land on the syllable itself.
 JOIN = 4   # One sung line may be split over this many captions, or the other way round.
 SPAN = 8   # Every piece of a joined line starts within two 4/4 bars. Longer lines need their own sung entries.
+FAINT, CLEAR = .2, .5  # Share of a source line's words found together. Below the first it is missing, up to the second it differs.
+# Spacing differs between writers of Korean, Japanese, Chinese or Thai, so those are compared letter by letter.
+UNSPACED = r"\u0e00-\u0eff\u1100-\u11ff\u1780-\u17ff\u2e80-\ud7ff\uf900-\ufaff\U00020000-\U0003ffff"
+WORD = re.compile(rf"(?=[^\W_])(?:[{UNSPACED}]|[^\W_{UNSPACED}]+)")
+# Time stamps, [section names] and repeat counts such as (x4) are written beside the lyrics, not sung.
+UNSUNG = re.compile(r"\[[^\]]*\]|<[^>]*>|\u3010[^\u3011]*\u3011|\(?\s*(?:[x\u00d7*]\s*\d+|\d+\s*[x\u00d7])\s*\)?\s*$", re.I)
 
 
 def lyric_lines(folder, name, kind, empty=False):
@@ -114,9 +137,125 @@ def align(sung, shown):
     return missing, stray, unread
 
 
-def lyric_check(folder, name, mode):
-    """Compare the recording's own lyric file with a separate reading of the finished stage.
-    Return hashes and line numbers for the review, plus cues for the package check. No text."""
+def tokens(text):
+    return WORD.findall(unicodedata.normalize("NFKC", text).casefold().replace("'", "").replace("\u2019", ""))
+
+
+def source_rows(text):
+    """(row number, words) of every row with lyrics. Caption files add numbers and times between them."""
+    rows = text.split("\n")
+    first = next((i for i, row in enumerate(rows) if "-->" in row), 0) if rows[0].startswith("WEBVTT") else 0
+    found = []
+    for i, row in enumerate(rows):
+        timing = "-->" in row or row.strip().isdecimal() and "-->" in "".join(rows[i+1:i+2])
+        words = tokens(UNSUNG.sub("", unicodedata.normalize("NFKC", row)))
+        if i >= first and not timing and words:
+            found.append((i+1, words))
+    return found
+
+
+@lru_cache(maxsize=4)  # The record check and the package check ask for the same comparison.
+def word_shares(source, sung):
+    """For every source line, the share of its words that the sung list holds together in the same order, and the
+    sung lines that hold them. A longest common subsequence in which going on from a match beats starting anew."""
+    a = [(word, i) for i, line in enumerate(source) for word in line]
+    b = [(word, j) for j, line in enumerate(sung) for word in line]
+    n, m = len(a), len(b)
+    below, moves = [0]*(m+1), [bytearray(m+1)]  # 0 leaves out a source word, 1 a sung word, 2 pairs them.
+    for i in range(n-1, -1, -1):
+        row, move, after, word = [0]*(m+1), bytearray(m+1), moves[-1], a[i][0]
+        for j in range(m-1, -1, -1):
+            row[j], move[j] = (below[j], 0) if below[j] >= row[j+1] else (row[j+1], 1)
+            if word == b[j][0]:
+                paired = below[j+1] + (4 if after[j+1] == 2 else 3)
+                if paired >= row[j]:
+                    row[j], move[j] = paired, 2
+        below = row
+        moves.append(move)
+    moves.reverse()
+    hits, i, j = [[] for _ in source], 0, 0
+    while i < n and j < m:
+        step = moves[i][j]
+        if step == 2:
+            hits[a[i][1]].append(j)
+        i, j = i+(step != 1), j+(step != 0)
+    shares = []
+    for line, found in zip(source, hits):
+        # Words picked up here and there do not count, only the densest stretch.
+        near = max(([x for x in found if x0 <= x < x0+len(line)*1.5+2] for x0 in found), key=len, default=[])
+        shares.append((len(near)/len(line), [b[x][1] for x in near]))
+    return shares
+
+
+def listed(numbers):
+    """1-2, 5 for ordered row numbers."""
+    runs = []
+    for n in numbers:
+        if runs and n == runs[-1][1]+1:
+            runs[-1][1] = n
+        else:
+            runs.append([n, n])
+    return ", ".join(f"{a}" if a == b else f"{a}-{b}" for a, b in runs)
+
+
+def lyric_source(folder, name, data, required):
+    """Compare the sung list with the text it was taken from. A line lost from both lyric files is still in there.
+    Return a hash and row numbers, no text. Stages started before this rule may have no source."""
+    label, record = f"{LYRICS}/{name[:-4]}", data.get("source")
+    if record is None and not required:
+        return None
+    require(isinstance(record, dict) and record.keys() <= {"from", "leftOut", "searched"} and "from" in record
+            and (filled(record["from"]) or record["from"] is None and prose(record.get("searched"))),
+            f'{label}.sung.json: say in source where the words came from. {{"from": "site and page"}} with that text in '
+            f'{label}.source.txt, or {{"from": null, "searched": "places you looked"}} when nobody published them')
+    if record["from"] is None:
+        return dict(searched=record["searched"].strip())
+    path = folder / LYRICS / f"{name[:-4]}.source.txt"
+    require(path.is_file() and not path.is_symlink(),
+            f"Missing {label}.source.txt. Save the lyrics found at source.from in it as they are, one line per row")
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError:
+        raise ValueError(f"{label}.source.txt: save it as UTF-8") from None
+    try:
+        packed = isinstance(json.loads(text), (dict, list))
+    except ValueError:
+        packed = False
+    require(not packed, f"{label}.source.txt: save the lyrics themselves with one line per row, not the JSON around them")
+    left, last = record.get("leftOut", []), text.count("\n")+1
+    require(isinstance(left, list) and all(
+        isinstance(q, list) and len(q) == 3 and type(q[0]) is type(q[1]) is int and 0 < q[0] <= q[1] <= last and prose(q[2])
+        for q in left), f"{label}.sung.json: source.leftOut lists [first row, last row, reason] of {label}.source.txt")
+    rows = [(n, words) for n, words in source_rows(text) if not any(a <= n <= b for a, b, _ in left)]
+    require(rows, f"{label}.source.txt: no lyrics to compare with")
+    sung = data["lines"]
+    shares = word_shares(tuple(tuple(words) for _, words in rows), tuple(tuple(tokens(said or "")) for _, said in sung))
+    clear = [(k, held) for k, (share, held) in enumerate(shares) if share >= CLEAR]
+    different, unread, lost = [], [], []
+    for k, (share, _) in enumerate(shares):
+        if FAINT <= share < CLEAR:
+            different.append(rows[k][0])
+        elif share < FAINT:
+            before = max((held[-1] for q, held in clear if q < k), default=-1)
+            after = min((held[0] for q, held in clear if q > k), default=len(sung))
+            if any(said is None for _, said in sung[before+1:after]):
+                unread.append(rows[k][0])
+            else:
+                lost.append((rows[k][0], before, after))
+    parts = []
+    for (before, after), group in groupby(lost, key=lambda q: q[1:]):
+        around = ([f"after beat {sung[before][0]:g}"] if before >= 0 else []) + (
+            [f"before beat {sung[after][0]:g}"] if after < len(sung) else [])
+        parts.append(f"row {listed([q[0] for q in group])}" + (f" ({' and '.join(around)})" if around else ""))
+    require(not lost, f"{label}.sung.json lacks lines of {label}.source.txt: " + "; ".join(parts) + ". Listen there again. "
+            "Add what is sung to both lyric files, keep what you cannot make out as null, or list rows that this "
+            "recording does not sing in source.leftOut as [first row, last row, reason]")
+    return dict(rows=len(rows), text=digest(path), different=different, unread=unread, leftOut=left)
+
+
+def lyric_check(folder, name, mode, sourced=False):
+    """Compare the recording's own lyric file with a separate reading of the finished stage, and with the text it was
+    taken from. Return hashes and line numbers for the review, plus cues for the package check. No text."""
     data, sung, source = lyric_lines(folder, name, "sung", empty=mode == "instrumental")
     audio = data.get("audio")
     require(filled(audio) and len(audio) == 64 and all(c in "0123456789abcdef" for c in audio.lower()),
@@ -131,6 +270,7 @@ def lyric_check(folder, name, mode):
                 "from and to in seconds of the packaged song, how (listened or analyzed) and the finding")
         return dict(lines=0, unread=[], sung=source, shown=None,
                     checked=[proof["from"], proof["to"], proof["how"]]), [], audio.lower()
+    origin = lyric_source(folder, name, data, sourced)
     if mode == "uncertain":
         known = [f"line {i} (beat {q[0]:g})" for i, q in enumerate(sung, 1) if q[1] is not None]
         require(not known, "Show the lines you could identify instead of marking the song uncertain: " + ", ".join(known))
@@ -157,6 +297,8 @@ def lyric_check(folder, name, mode):
                 f"{LYRICS}/{name[:-4]}.sung.json: estimated is \"all\" or the numbers of the lines whose time was not "
                 "fitted by ear, [] when every line was heard")
         record["estimated"] = [[i, q[0]] for i, q in enumerate(sung, 1) if guessed == "all" or i in guessed]
+    if origin is not None:
+        record["source"] = origin
     return record, [[q[0], q[2]] for q in shown], audio.lower()
 
 
@@ -202,7 +344,19 @@ def lyric_status(mode, record, times=None, measured=True, ending="", guessed=Non
             chart_checks.minute(guessed[k]) if guessed else f"beat {beat:g}" for k, (_, beat) in enumerate(rough)))
     elif total:
         ending += ". All timing recorded as matched by ear"
-    ending += ". Not checked by code: letter shapes, lines absent from the reference lyrics"
+    origin = record.get("source")
+    if origin is None:
+        ending += ". Source unverified: no note on where the words came from"
+    elif "searched" in origin:
+        ending += ". No published source found. Looked in: " + origin["searched"]
+    else:
+        notes = [f"{label} {listed(origin[key])}" for key, label in
+                 (("different", "other words in rows"), ("unread", "at an unread place: rows")) if origin[key]]
+        notes += [f"left out rows {listed(range(a, b+1))} ({reason.strip()})" for a, b, reason in origin["leftOut"]]
+        ending += f". Compared with {origin['rows']} source lines: " + ("; ".join(notes) or "none missing")
+    ending += ". Not checked by code: letter shapes, " + (
+        "lines absent from the source, repeats it shortens" if "rows" in (origin or ()) else
+        "lines absent from the reference lyrics")
     if not unread:
         return f"all {total} reference lines placed" + ending
     spots = []
@@ -347,7 +501,7 @@ def keys(value, library):
     return [numeric(q) for q in value] if isinstance(value[0], list) else [numeric(value)]
 
 
-def player_motion(*sources):
+def player_motion(*sources, clock=STEADY):
     """Read how the player's own track, and every track above it, changes the viewing height.
     Return raised beat intervals, plus beats whose effect on the view cannot be calculated."""
     events, library = [], {}
@@ -384,7 +538,7 @@ def player_motion(*sources):
                     unclear.append((beat, prop))
                     continue
                 span = d.get("duration") or 0
-                end = beat+(span*(1+(d.get("repeat") or 0)) if number(span) else 0)
+                end = clock.reach(beat, span*(1+(d.get("repeat") or 0)) if number(span) else 0)
                 off = [abs(v[1]-rest) > .001 for v in values]
                 if any(off) and since is None:
                     since = beat
@@ -455,7 +609,7 @@ def turned(point, angles):
     return x*math.cos(b)+z*math.sin(b), y, z*math.cos(b)-x*math.sin(b)
 
 
-def scene_spans(events, kinds):
+def scene_spans(events, kinds, clock=STEADY):
     """Beats in which Vivify objects exist, from creation to DestroyObject. An open end lasts to the end of the song.
     Time spent waiting invisibly inside a prefab counts, because the file cannot show it."""
     spans, events = [], [e for e in events if number(e.get("b"))]
@@ -466,12 +620,12 @@ def scene_spans(events, kinds):
                     and d.get("id") in names((q.get("d") or {}).get("id"))]
             spans.append((e["b"], min(ends, default=math.inf)))
     if not spans:
-        spans = [(e["b"], e["b"]+e["d"]["duration"]) for e in events
+        spans = [(e["b"], clock.reach(e["b"], e["d"]["duration"])) for e in events
                  if e.get("t") == "Blit" and (e.get("d") or {}).get("duration")]
     return spans or [(min((e["b"] for e in events if e.get("t") in kinds), default=0), math.inf)]
 
 
-def scenery(chart, name, spans):
+def scenery(chart, name, spans, clock=STEADY):
     """Where a named environment structure can still be seen while Vivify scenes run.
     Return None when it is off, else {"seen": beat ranges, "unknown": beat ranges}. A moved structure is never proven
     off: its mesh is not in the file. It is seen while the moved spot stays in the forward view, else unknown."""
@@ -497,7 +651,7 @@ def scenery(chart, name, spans):
             return False
         start, d, points = row
         span, cycles = d.get("duration") or 0, 1+(d.get("repeat") or 0)
-        u = 1 if not span or beat >= start+span*cycles else (beat-start)/span % 1
+        u = 1 if not span or beat >= clock.reach(start, span*cycles) else clock.length(start, beat)/span % 1
         return sampled(points, library, eased(d.get("easing") or "easeLinear", u))
 
     def flat(size):
@@ -564,7 +718,7 @@ def scenery(chart, name, spans):
         for start, d, points in rows if track in chain else ():
             span, points = d.get("duration") or 0, library.get(points) if isinstance(points, str) else points
             steps = {i/16 for i in range(17)} | {q for key in points or () if isinstance(key, list) for q in key[3:4] if number(q)}
-            marks |= {start+span*(i+u) for i in range(min(1+(d.get("repeat") or 0), 64)) for u in steps}
+            marks |= {clock.reach(start, span*(i+u)) for i in range(min(1+(d.get("repeat") or 0), 64)) for u in steps}
     marks = sorted(marks)
     marks += [(a+b)/2 for a, b in zip(marks, marks[1:])] + [marks[-1]+1]
     result = dict(seen=[], unknown=[])
@@ -624,7 +778,7 @@ def names(x):
     return tuple(t for t in x if isinstance(t, str)) if isinstance(x, list) else ()
 
 
-def timeline(*sources):
+def timeline(*sources, clock=STEADY):
     spans, groups = defaultdict(list), defaultdict(list)
     bindings = set()
     fixed = defaultdict(list)
@@ -659,7 +813,7 @@ def timeline(*sources):
         for e in custom.get("customEvents", custom.get("_customEvents", [])):
             t, kind = e.get("b", e.get("_time", 0)), e.get("t", e.get("_type"))
             d = e.get("d") or e.get("_data") or {}
-            end = t+d.get("duration", d.get("_duration", 0))
+            end = clock.reach(t, d.get("duration", d.get("_duration", 0)))
             tracks = names(d.get("track", d.get("_track")))
             if kind == "InstantiatePrefab":
                 bindings.update(tracks)
@@ -714,7 +868,7 @@ def examine(archive, files, info, row=None, lyrics=None):
         light = entry.get("lightshowDataFilename")
         if light:
             data.append(parse(archive.read(files[light.casefold()]), light))
-        spans, patterns = timeline(*data)
+        spans, patterns = timeline(*data, clock=tempo(info, data[0]))
         if row:
             evidence = [(cue["beat"], cue[key]) for cue in row["scenes"]
                         for key in ("target", "words") if key in cue]
@@ -722,7 +876,9 @@ def examine(archive, files, info, row=None, lyrics=None):
             for beat, target in evidence:
                 active = "cinema-video.json" in files if target == "cinema" else any(
                     a-.001 <= beat <= b+.001 for a, b in spans.get(target, ()))
-                require(active, f"{name}: missing scene evidence {target} at beat {beat}")
+                require(active, f"{name}: missing scene evidence {target} at beat {beat}. " + (
+                    "A prefab counts only on the beat that creates it. Name the .mat whose value changes here, or track:name"
+                    if str(target).endswith(".prefab") else "Name a target that an event moves on this beat"))
         findings[name] = patterns
     return findings
 
@@ -744,7 +900,7 @@ def verify(path, archive, files, info, row, lyrics=None):
     return findings
 
 
-def motion_windows(*sources):
+def motion_windows(*sources, clock=STEADY):
     """Find sequences of ensemble movements despite different scenery and track names."""
     groups = defaultdict(dict)
     for chart in sources:
@@ -764,7 +920,7 @@ def motion_windows(*sources):
                     continue
                 if not all(isinstance(k, list) and len(k) >= 4 and all(map(number, k[:4])) for k in line):
                     continue
-                groups[round(start+span, 3), name.lstrip("_"), len(line)][tags[0]] = (start, line)
+                groups[round(clock.reach(start, span), 3), name.lstrip("_"), len(line)][tags[0]] = (start, line)
 
     streams = defaultdict(list)
     for (_, prop, count), group in sorted(groups.items()):
@@ -809,9 +965,10 @@ def shared_motion(entries):
                 if light:
                     data.append(parse(z.read(files[light.casefold()]), light))
                 events = [q.get("customData") or q.get("_customData") or {} for q in data]
+                events.append(data[0].get("bpmEvents"))
                 stamp = hashlib.sha256(json.dumps(events, separators=(",", ":")).encode()).digest()
                 if stamp not in cache:
-                    cache[stamp] = list(motion_windows(*data))
+                    cache[stamp] = list(motion_windows(*data, clock=tempo(info, data[0])))
                 coverage[label][name] = len(cache[stamp])
                 for key, beats in cache[stamp]:
                     found = matches[key].setdefault(label, dict(song=label, chart=name, beats=beats, occurrences=0))
@@ -860,4 +1017,7 @@ def main():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
     main()

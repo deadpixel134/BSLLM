@@ -6,6 +6,7 @@ import json
 import math
 from pathlib import Path
 import re
+import sys
 import unicodedata
 
 if __package__:
@@ -24,6 +25,12 @@ def seconds(stamp):
     return result
 
 
+def lrc_seconds(stamp):
+    # Three bare numbers are minutes, seconds and hundredths. With a fraction, the first is hours.
+    parts = stamp.split(":")
+    return seconds(":".join(parts[:2])+"."+parts[2] if len(parts) == 3 and parts[2].isdigit() else stamp)
+
+
 def timed(path, words=False):
     data = path.read_text(encoding="utf-8-sig")
     kind = path.suffix.lower()
@@ -37,7 +44,7 @@ def timed(path, words=False):
                 text = re.sub(r"<" + STAMP + r">", "", line[stamps[-1].end():]).strip()
                 if text:
                     for match in stamps:
-                        yield seconds(match[1])-offset, None, text
+                        yield lrc_seconds(match[1])-offset, None, text
     elif kind in (".vtt", ".srt"):
         for block in re.split(r"\n[ \t]*\n", data.strip()):
             lines = block.strip().splitlines()
@@ -174,4 +181,7 @@ def main():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
     main()

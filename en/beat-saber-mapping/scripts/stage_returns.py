@@ -6,6 +6,7 @@ Rows point to passages to replay. A return may be musically essential.
 import argparse
 import json
 from pathlib import Path
+import sys
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -131,6 +132,9 @@ def sheet(first, second, choices):
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("clip", type=Path)
     p.add_argument("--offset", required=True, type=float, help="Video seconds minus song seconds")

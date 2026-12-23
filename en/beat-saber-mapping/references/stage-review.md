@@ -63,7 +63,7 @@ Choose the [simplest combination](stage.md#choose-the-simplest-combination) that
 | Evidence | Compare |
 | --- | --- |
 | Musical relationship | Does the peak of a gesture or cut carry the accent? Could the instrumentation guide it better? |
-| Unique expression | What would be lost from a face, story, dance or graphic style if only color and rhythm survived? |
+| Unique expression | What would be lost of the story, place or graphic style if only color and rhythm survived? Of a person keep at most one recognizable trait. |
 | Space | Can the horizon or movement continue into the stage? Is depth itself the main idea? |
 | Attention | Can the player read the subject, approaching notes and HUD together? Look for small captions, duplicated lyrics and fast cuts. |
 | Roles | Give each layer a sound, a location and a time to recede. Remove layers that compete with the focus. |
@@ -75,7 +75,7 @@ Check the chosen [stage combination](stage.md) in the target environment. Inspec
 
 ## Compare each decision with the request
 
-In `stage-review.json` preserve generated source identities, hashes, `unattended` and `media`. Complete one item in `observations` for each video in original order. Add video seconds `at`, corresponding audio seconds `mapAt`, the observed action and sound in `scene`, and `edit` (`same`, `different` or `excerpt`). Without a generated receipt, record actual video length `duration` in seconds. Merge the following example into **one existing observation**, retaining its identity.
+In `stage-review.json` preserve generated source identities, hashes, `unattended` and `media`. Complete one item in `observations` for each video in original order. Add video seconds `at`, corresponding audio seconds `mapAt`, the observed action and sound in `scene`, including how any lettering appears, moves and leaves, and `edit` (`same`, `different` or `excerpt`). Without a generated receipt, record actual video length `duration` in seconds. Merge the following example into **one existing observation**, retaining its identity.
 
 ```json
 {"at":43,"mapAt":45,"scene":"The horizon turns amber on a cymbal. This video omits verse two.","edit":"different"}
@@ -112,6 +112,7 @@ Only for songs with `decision` `reference`. Skip it for a `still`. From the prim
 - **Do not match the number of cuts or scenes.** A new angle or framing of the same place is not a big change. When the video returns to an earlier scene, the stage may reuse its own.
 - A color, a light or one prop can be enough. Replace the whole background only when the change would not come across otherwise. The rule for [the simplest combination](stage.md#choose-the-simplest-combination) still holds.
 - Do not carry over a change that makes notes or lyrics hard to read.
+- If the change is only what a person does, `keep` may simply say that people are left out.
 - If a moving video has no big change, write what you saw instead of a list, such as `"mvChanges":"They dance in the same room to the end"`. One scene may last the whole song.
 - The check only looks for an answer. Neither the count nor the share carried over decides anything. Never add scenes to raise a number.
 
@@ -132,23 +133,27 @@ Add the following to each stage row. For vocal songs compare the words alone wit
 }
 ```
 
-- Choose `lyrics.mode` from original lettering `stage`, lyrics in requested playback `video` and `instrumental`, which needs [evidence that no voice is present](#check-every-sung-line). Use `omit` only for songs in the request's `omitLyrics`. Use `uncertain` only when not one line could be identified. If some lines are unclear, keep `stage` or `video` and leave just those lines unverified. In `reason` separate listening from estimates and name the method behind estimated times. For `stage` and `video`, compare `wordsOnly` with `withReaction` at a `beat` where words are shown. Never invent words.
-- **`environment` is required for songs that use Vivify.** List [structures switched off](stage-focus.md#keep-the-lights-and-lasers) because they overlap a scene in `off`, by the names used in the chart's environment `id`. Give what stays and why in `kept`. If nothing overlaps, explain that in `kept`. The check fails when a structure in `off` is visible during a Vivify scene in any difficulty, so list only what is off in all of them. **Anything hidden for part of the song goes in `kept` with its span and reason.** Never switch it off for the whole song just to pass.
-- Order representative `scenes` by map beat. Compare the first appearance with the return. Describe the changed role or intentional continuity in `development`. Follow real bars across tempo shifts. Differences in bar length after conversion to a constant BPM can split a continuous scene by mistake.
-- Bind `target` to an active `track:name`, `asset:path`, basic event `light:typeNumber`, event box `group:groupNumber` or `cinema`. Bind `words` in lettering cues to their own track, asset or `cinema`. Pick a beat inside the event or the exact start of a lighting event. Omit this review for chart-only work.
+- Choose `lyrics.mode` from original lettering `stage`, lyrics in requested playback `video` and `instrumental`, which needs [evidence that no voice is present](#check-every-sung-line). Use `omit` only for songs in the request's `omitLyrics`. Use `uncertain` only when not one line could be identified. If some lines are unclear, keep `stage` or `video` and leave just those lines unverified. In `reason` separate listening from estimates, and name the [method behind estimated times](music-analysis.md#find-and-time-lyrics). For `stage` and `video`, compare `wordsOnly` with `withReaction` at a `beat` where words are shown. Never invent words.
+- **`environment` is required for songs that use Vivify.** List [structures switched off](stage-focus.md#keep-the-lights-and-lasers) because they overlap a scene in `off`, by the names used in the chart's environment `id`. Give what stays and why in `kept`. If nothing overlaps, explain that in `kept`. Only the reason for opaque rings that stay on goes in `rings`. The check fails when a structure in `off` is visible during a Vivify scene in any difficulty, so list only what is off in all of them. **Anything hidden for part of the song goes in `kept` with its span and reason.** Never switch it off for the whole song just to pass.
+- Order representative `scenes` by map beat. For vocal songs include a beat with moving lettering. Compare the first appearance with the return. Describe the changed role or intentional continuity in `development`. Follow real bars across tempo shifts. Differences in bar length after conversion to a constant BPM can split a continuous scene by mistake.
+- Bind `target` to an active `track:name`, `asset:path`, basic event `light:typeNumber`, event box `group:groupNumber` or `cinema`. Bind `words` in lettering cues to their own track, asset or `cinema`. Pick a beat inside the event or the exact start of a lighting event. A `.prefab` is found only at the beat that creates it. For later beats use a `.mat` whose values change or a `track:name`. Omit this review for chart-only work.
 - The [outline check](../scripts/scene_review.py) flags similar shapes despite changes in colour, scale or reflection. Musical reprises and mirrored responses are welcome. Listen locally if a passage seems disconnected. A separate note is optional. If retaining `repetition`, keep its `sha256` and `comparison` current for the final ZIP or remove the obsolete entry.
 - `--final` checks the named event evidence in each variant. A track binding or Cinema configuration cannot establish legibility. Inspect sustained images, shaders, sung words and [reading time](stage-readability.md) with the music. Report what was actually checked.
 
 ### Check every sung line
 
-For vocal songs show every line actually sung in this recording, [each return and short reply included](lyric-transitions.md). Keep the sentence when accenting a word. If reading time is short, reduce motion first, then split at natural breaks. Use `video` when requested playback shows every line and `stage` when original lettering carries any of them. Both follow these steps.
+For vocal songs show every line actually sung in this recording, [each return and short reply included](lyric-transitions.md). Keep the sentence when accenting a word. If reading time is short, shorten entrances and exits first, then split at natural breaks. Use `video` when requested playback shows every line and `stage` when original lettering carries any of them. Both follow these steps.
 
-1. **Fit the reference lyrics to the map recording.** Write one line per sung line, in order, to `DIR/lyrics/<ZIP name without .zip>.sung.json`. Never copy the lyrics of another edit unchecked. Time them in the [given order](music-analysis.md#find-and-time-lyrics), list estimated lines in `estimated`, then search for missing lines. Set `audio` to the SHA-256 of that recording.
-2. **Read the finished stage separately.** Write the beat, phrase and target read from the final layout or picture to `.shown.json` in the same folder. Do not copy the reference file. The stage worker does this once before finishing and the lead reads it again from the merged result.
-3. **The checker compares both lists line by line.** It fails on missing lines, single words left from a line, wrong order or no active lettering at that beat. Spacing, case and punctuation are ignored. A line may appear in pieces. The first piece starts within four beats of the vocal, the others within eight beats of the line and before the next one. Split longer lines the same way in both files.
+1. **Fit the reference lyrics to the map recording.** Write one line per sung line, in order, to `DIR/lyrics/<ZIP name without .zip>.sung.json`. Never copy the lyrics of another edit unchecked. Time them in the [given order](music-analysis.md#find-and-time-lyrics), and list estimated lines in `estimated`. Then **go through the saved source row by row to find missing lines**. Put rows this recording does not sing in `source.leftOut` with the reason. Set `audio` to the SHA-256 of that recording.
+2. **Extract the finished lyrics separately, then compare them by eye.** Let a script take beat, phrase and target from the data the stage was built with and put them in `.shown.json` in the same folder. Do not copy the reference file. That file only shows that the data agree, so **the stage worker before finishing and the lead after merging look at every line in a picture of the finished stage.** For Vivify lettering the command below draws one picture per line with its words underneath. Look at other lettering in the render or video you have. **Do not write the words out again.** Say in `stage.words` of the review which lines you saw and where, by line number only. Fix lines that are wrong or cut off. If a line is missing from its picture, try another moment with `--look SECOND` instead of `--lines`. If you still cannot read it, replace its words in `.shown.json` with `null`.
+3. **The checker compares both lists line by line.** It fails on missing lines, single words left from a line, wrong order or no active lettering at that beat. Spacing, case and punctuation are ignored. A line may appear in pieces. The first piece starts within four beats of the vocal, the others within eight beats of the line and before the next one. Split longer lines the same way in both files. **It also follows the source text in the order sung.** A row with hardly any of its words is a missing line and fails. One with fewer than half is reported as other words, and one at the place of a `null` as unread.
+
+```sh
+python -B -X utf8 scripts/stage_backdrop.py "MAP_FOLDER" --out "PICTURE_FOLDER" --lines "DIR/lyrics/SONG.shown.json"
+```
 
 ```json
-{"audio":"SHA-256 of the packaged recording","estimated":[2],"lines":[[32,"Call me when it opens"],[40,null],[96,"Call me when it opens"]]}
+{"audio":"SHA-256 of the packaged recording","source":{"from":"lyrics site and number","leftOut":[[1,2,"credits"]]},"estimated":[2],"lines":[[32,"Call me when it opens"],[40,null],[96,"Call me when it opens"]]}
 ```
 
 ```json
@@ -157,7 +162,7 @@ For vocal songs show every line actually sung in this recording, [each return an
 
 These invented examples show `.sung.json` first, then `.shown.json`, in map beats. Enter harmony or decorative copies once and each return at its own beat. Leave out decorative text that is not sung. **Use `null` for a line you could not make out, and in the second file for one you placed but could not read on screen.** Never guess or delete the line. For a line you could not make out, show nothing rather than dots or question marks. Targets are an active `track:name`, `asset:path` or `cinema`.
 
-**Instrumentals need a `.sung.json` too**, with empty `lines` and the range searched for a voice in seconds of the packaged file. Cover it from start to end, not only where notes are. `how` is `listened` or `analyzed`. Humming or shouts that read as words make it a vocal song.
+**Instrumentals need a `.sung.json` too**, with empty `lines` and the range searched for a voice in seconds of the packaged file. Cover it from start to end, not only where notes are. `how` is `listened` or `analyzed`. A short shout that reads as words makes it a vocal song.
 
 ```json
 {"audio":"SHA-256 of the packaged recording","lines":[],"checked":{"from":0,"to":201,"how":"listened","finding":"Only piano and drums to the end"}}
@@ -165,12 +170,14 @@ These invented examples show `.sung.json` first, then `.shown.json`, in map beat
 
 | Result | Meaning |
 | --- | --- |
-| all N reference lines placed | Both lists agree and the target is active at each beat. **The code cannot tell whether the letters are legible or whether a line is missing from the reference.** Look yourself and pass on the estimated times. If the last lyric ends well before the song, search again |
+| all N reference lines placed | Both lists agree and the target is active at each beat. **The code cannot tell whether the letters are legible, or find lines the source lacks and repeats it shortens.** Look yourself and pass on the estimated times. If the last lyric ends well before the song, search again |
 | partly unverified | `null` lines remain. Report the time of each |
+| other words in rows | It passes, but listen to that place again. The numbers count the rows of `.source.txt`, blank ones included |
+| source unverified | The song was started before a source was required. Save the text and add `source` to have it compared |
 | instrumental not verified | The recording length was unreadable. Make `ffprobe` available and run again |
-| failure | A line is missing or different, a lyric file is absent, lyrics were left out without a request, or the chart holds fewer shapes than a line has letters |
+| failure | A line is missing or different, a lyric file or its source is absent, lyrics were left out without a request, or the chart holds fewer shapes than a line has letters |
 
-Keep lyric text only in the `lyrics` folder. Review records hold line counts and hashes, and the ZIP must not contain the files.
+Keep lyric text only in the `lyrics` folder. Review records hold line numbers and hashes, and the ZIP must not contain the files.
 
 ### Verify delivery
 

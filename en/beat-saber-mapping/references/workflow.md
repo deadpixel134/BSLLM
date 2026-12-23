@@ -10,7 +10,7 @@ Even for one song from a single link, [assign separate chart and stage agents](h
 
 Decide first whether the work is [unattended or interactive](../SKILL.md). It is interactive unless the user asked for unattended work.
 
-Record the original IDs, exclusions, versions, edit scope, delegated choices and delivery. A review or concept ends at the requested analysis. Keep a trial separate from a full build. For volume alone go straight to [audio comparison](audio-levels.md) and [delivery](install.md), preserving the charts, timing, stage, cover and game settings. For a local correction inspect the affected passage and its neighbors.
+Record the original IDs, exclusions, versions, edit scope, delegated choices and delivery. A review or concept ends at the requested analysis. Keep a trial separate from a full build. For volume alone go straight to [audio comparison](audio-levels.md) and [delivery](install.md), preserving the charts, timing, stage, cover and game settings. For a local correction inspect the affected passage and its neighbors. To correct lyrics, [find the text](music-analysis.md#find-and-time-lyrics) first.
 
 For a new stage or major redesign start the [per-song review](stage-review.md) **before studying the recording**. In the dedicated ZIP folder `DIR` capture `request-scope.json` from the original request and prepare `stage-sources.json` from the actual source assignments. For stage-only work set `"task":"stage-only"`. For new charts alone set `"task":"chart"`, keep materials separate and skip stage decisions.
 

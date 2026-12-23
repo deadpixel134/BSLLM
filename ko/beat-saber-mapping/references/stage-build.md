@@ -12,7 +12,7 @@
 | 같은 공간의 빛·외곽선·안개 | [환경 편집](https://heck.aeroluna.dev/environment/environment/)으로 정확한 대상과 연결한 뒤 [조명](https://heck.aeroluna.dev/items/events/)에서 ID·색·순서·간격을 확인해. [AnimateComponent](https://heck.aeroluna.dev/animation/additional-events/)의 BloomFogEnvironment는 대상 환경의 실제 초기값을 확인하고 끝에서 복귀시켜. | 환경명만으로 조명 번호·안개 초깃값을 추정하지 마. 타깃이 없거나 초기값을 모르면 해당 효과를 빼고 명암으로 대체해. |
 | 짧게 지나가는 선·다시 모이는 물체 | [비판정 물체](https://heck.aeroluna.dev/items/objects/)와 [경로](https://heck.aeroluna.dev/animation/properties/)를 사용해. 준비 키는 출현 전에 보내고 실제 점프 시간·박·수명을 분리해. 부모 트랙은 반복 배치할 장식에만 연결하고 변환 전후의 중심과 끝점을 대조해. | `AssignTrackParent`의 `worldPositionStays`, 좌표 단위, 상속 순서와 중복 변환을 확인해. 부모와 자식에 같은 이동을 주지 마. 실패하면 각 자식에 독립 경로를 써. |
 | 지형·바람·재질·공간의 개방 | Unity에서 지형·입자·짧은 주변 애니메이션을 만들고 [Vivify 명령](https://heck.aeroluna.dev/vivify/events/)에서 생성·재질 제어·퇴장을 정해. 같은 소절의 짧은 획은 별도 Noodle 트랙에 맡겨. | 프리팹은 더 일찍 만들되 보이지 않게 두고, 새 공간은 필요한 음에 노출해. 부하가 크면 입자·화면 효과부터 덜어. |
-| 문장과 상징물 | 문장 전체를 읽게 두고 [따로 짚을 이유가 있는 범위](stage-direction.md#가사를-읽을-시간을-남겨)에만 효과를 연결해. | 강조가 비었으면 기본 재질·배율을 쓰고 밑줄과 개별 지연 생성을 건너뛰어. 이전 줄의 트랙·색·크기를 재사용하기 전에 초기화해. [한글 시험 도구](../scripts/stage_lettering.py)에서는 `delayed=None`을 유지해. |
+| 문장과 상징물 | 문장 전체가 읽히게 두고 [움직일 줄](stage-direction.md#자막을-움직이고-읽을-시간을-남겨)은 낱말, 글자, 획을 나눠 만들어 따로 움직여. | 차분한 줄은 기본 재질·배율로 두고 밑줄, 확대, 개별 지연을 넣지 마. 이전 줄의 트랙·색·크기를 재사용하기 전에 초기화해. [한글 시험 도구](../scripts/stage_lettering.py)에서는 움직일 줄에 `motion`과 `strokes`를 쓰고 차분한 줄은 `delayed=None`으로 둬. |
 
 구조물을 숨기기 전과 후에 조명 그룹과 좌우 레이저를 각각 같은 구간으로 대조해. 부모를 통한 장식 회전, 안개 상속과 Cinema 크기도 대상 환경에서 검토해.
 

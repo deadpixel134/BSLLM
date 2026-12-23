@@ -283,6 +283,16 @@ def install(package, *, game, folder=None, previous=None, sha256=None, check=Fal
                 return dict(info, receipt=str(receipt))
 
 
+def brief(report):
+    """For the screen only. stage_review.py --final has shown the sentences per chart, and the receipt keeps everything."""
+    out = {k: v for k, v in report.items() if k not in ("format", "files", "stageReview")}
+    out["files"] = len(report["files"])
+    if review := report.get("stageReview"):
+        out["stageReview"] = {k: review[k] for k in ("song", "decision", "standard") if k in review}
+        out["stageReview"]["charts"] = [row["file"] for row in review["variants"]]
+    return out
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("package", type=Path, help="Verified map ZIP")
@@ -291,6 +301,7 @@ def main():
     p.add_argument("--previous", type=Path, help="Previous JSON receipt or previous map ZIP")
     p.add_argument("--sha256", help="SHA-256 recorded when the map ZIP passed validation")
     p.add_argument("--check", action="store_true", help="Compare installed files with the package without writing")
+    p.add_argument("--brief", action="store_true", help="Leave out file hashes and the review sentences repeated for each difficulty")
     p.add_argument("--wait", type=float, default=5, metavar="MINUTES", help="How long to wait for a running game. Default 5 minutes")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--stage-review", action="store_true", help="Require request, sources and stage review next to the ZIP")
@@ -303,7 +314,7 @@ def main():
         report = install(a.package, game=a.game_root, folder=a.folder, previous=a.previous,
                          sha256=a.sha256, check=a.check, stage_review=a.stage_review,
                          chart_review=a.chart_review, existing_map=a.existing_map, wait=a.wait)
-        print(json.dumps(report, ensure_ascii=False, indent=2))
+        print(json.dumps(brief(report) if a.brief else report, ensure_ascii=False, indent=2))
     except GameRunning:
         # Nothing in the library has changed. The same command finishes the job later.
         print(json.dumps(dict(status="waiting_for_game", changed=False, package=str(a.package),
@@ -315,6 +326,7 @@ def main():
 
 
 if __name__ == "__main__":
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
     sys.exit(main())

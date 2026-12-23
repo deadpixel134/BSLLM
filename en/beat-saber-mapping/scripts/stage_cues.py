@@ -48,7 +48,7 @@ def anchored_centers(path, scales, size, anchor, roll):
 
     c, s = math.cos(math.radians(roll)), math.sin(math.radians(roll))
     out = []
-    # Both lists are piecewise linear in beat time, with tempo breaks inserted.
+    # Both lists are piecewise linear in the event's own time.
     for u in sorted({row[-1] for row in path + scales}):
         x, y, z = value(path, u)
         w, h, _ = value(scales, u)
@@ -58,7 +58,10 @@ def anchored_centers(path, scales, size, anchor, roll):
 
 
 class Clock:
-    """Piecewise-constant v3 BPM events. zero is audio seconds at beat zero."""
+    """Piecewise-constant v3 BPM events. zero is audio seconds at beat zero.
+    A running event keeps the tempo of its start in the game (Heck and Vivify), so across a tempo change
+    its duration is not the distance between two map beats. Use span, length and reach for events.
+    """
     def __init__(self, bpm, changes=(), zero=0):
         require(clean(bpm) > 0, "BPM must be positive")
         self.b = [0]
@@ -75,6 +78,7 @@ class Clock:
                 self.t.append(self.second(b))
                 self.b.append(b)
                 self.r.append(m / 60)
+        self.turns = [b for b, old, new in zip(self.b[1:], self.r, self.r[1:]) if old != new]
 
     def second(self, beat):
         clean(beat)
@@ -85,23 +89,40 @@ class Clock:
         i = max(0, bisect.bisect_right(self.t, clean(sec))-1)
         return clean(self.b[i]+(sec-self.t[i])*self.r[i])
 
+    def crossed(self, a, b):
+        i = bisect.bisect_right(self.turns, a)
+        return i < len(self.turns) and self.turns[i] < b
+
+    def length(self, a, b):
+        """Duration of an event that starts on map beat a and ends on map beat b."""
+        if not self.crossed(a, b):
+            return b-a
+        return (self.second(b)-self.second(a))*self.r[max(0, bisect.bisect_right(self.b, a)-1)]
+
+    def reach(self, a, duration):
+        """Map beat on which an event from map beat a ends."""
+        if not self.crossed(a, a+duration):
+            return a+duration
+        return self.beat(self.second(a)+duration/self.r[max(0, bisect.bisect_right(self.b, a)-1)])
+
+    def start(self, beat):
+        """Which tempo counts exactly on a change is not known. Let an animation begin .01 beat later there."""
+        return next((clean(b+.01) for b in self.turns if abs(beat-b) < .001), beat)
+
     def span(self, start, end):
-        a, b = self.beat(start), self.beat(end)
+        """Start beat and duration of one event between two audio seconds."""
+        a, b = self.start(self.beat(start)), self.beat(end)
         require(0 <= a < b, "A cue needs nonnegative, increasing beat times")
-        return a, clean(b-a)
+        return a, clean(self.length(a, b))
 
     def keys(self, start, end, points, size=1):
-        """Linear interpolation in audio time, including interior tempo breaks."""
+        """Keyframes for the event of span. Interpolation is linear in audio time."""
         a, d = self.span(start, end)
         p = [(clean(t), vec(values, size)) for t, *values in points]
         require(len(p) >= 2 and p[0][0] == clean(start) and p[-1][0] == clean(end),
                 "Provide keyframes at both boundaries in audio seconds")
-        out = [p[0]]
-        for (t, v), (t2, w) in zip(p, p[1:]):
-            require(t < t2, "Unordered keyframes")
-            out.extend((b, lerp(v, w, (b-t)/(t2-t))) for b in self.t[1:] if t < clean(b) < t2)
-            out.append((t2, w))
-        result = [[*vec(v, size), clean((self.beat(t)-a)/d)] for t, v in out]
+        require(all(x[0] < y[0] for x, y in zip(p, p[1:])), "Unordered keyframes")
+        result = [[*vec(v, size), clean(self.length(a, self.beat(t))/d)] for t, v in p]
         result[0][-1], result[-1][-1] = 0, 1
         require(all(x[-1] < y[-1] for x, y in zip(result, result[1:])), "Indistinguishable keys")
         return result
@@ -142,6 +163,8 @@ class Stage:
 
     def event(self, time, kind, **fields):
         beat = self.clock.beat(time)
+        if fields.get("duration"):
+            beat = self.clock.start(beat)
         require(beat >= 0, "Preparation starts before beat zero")
         self.events.append(dict(b=beat, t=kind, d=fields))
 
@@ -214,7 +237,8 @@ class Stage:
         width, height, length = (clean(v/.6) for v in vec(size))
         require(min(width, height, length) > 0 and z > 0, "Invalid decorative wall")
         a, b = envelope[0][0], envelope[-1][0]
-        hit, dur = self.clock.span(a, b)
+        # The wall itself follows every tempo change. Only its animations keep the first tempo.
+        hit, dur = self.clock.beat(a), self.clock.span(a, b)[1]
         require(hit >= 6, "Provide at least six beats of preparation")
         require(envelope[0][1] == envelope[-1][1] == 0 and
                 all(0 <= v <= 1 for _, v in envelope), "Use hidden endpoints and 0..1 dissolve")
@@ -224,7 +248,7 @@ class Stage:
                   localRotation=[0, 0, clean(roll)])
         if offsets is not None:
             require(all(vec(row,4)[3] + z > 0 for row in offsets), "Decorative wall crosses the player")
-        self.walls.append(dict(b=hit, x=0, y=0, w=1, h=1, d=dur, customData=cd))
+        self.walls.append(dict(b=hit, x=0, y=0, w=1, h=1, d=clean(self.clock.beat(b)-hit), customData=cd))
         base = vec([x/.6, y/.6, z/.6])
         self.event(self.clock.second(hit-6), "AssignPathAnimation", track=tag,
                    duration=0, definitePosition=[[*base, 0], [*base, 1]])

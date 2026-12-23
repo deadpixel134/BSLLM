@@ -4,6 +4,7 @@ A rectified perspective sketch of the planned shapes and supplied masks. No game
 import argparse
 import math
 from pathlib import Path
+import sys
 from xml.etree import ElementTree as ET
 
 import stage_scene as sc
@@ -116,4 +117,7 @@ def main():
 
 
 if __name__=="__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
     main()

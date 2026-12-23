@@ -8,6 +8,7 @@ import math
 import os
 from pathlib import Path
 import re
+import sys
 
 MIRROR = "BigMirrorEnvironment"
 FIT = "FitBeatEnvironment"
@@ -22,6 +23,7 @@ CACHE = Path(os.environ.get("LOCALAPPDATA") or Path.home()/".cache") / "beat-sab
 GROUPS = ("structure", "floor", "spectrum")
 # Names that carry light, score panels or the player's own platform. These are never offered.
 KEEP = re.compile("Light|Laser|HUD|PlayersPlace|Ring|Neon|Bloom|Tube|Logo|Projector|Static Batch", re.I)
+UNKNOWN = "{0}: 구조를 모름. stage_backdrop_env.py GAME_ROOT {0}를 한 번 실행하세요."
 def numbered(label,count):
     return (label,)+tuple(f"{label} ({i})" for i in range(1,count))
 
@@ -35,11 +37,44 @@ PROTECTED = {
 }
 
 
+# Rings appear when the song starts: manager, spawned object, how many, lamps on each, solid part or None.
+# The spawned rings are root objects, so switching off only their manager leaves them standing. Only the
+# pillars of BTS are children of it. Read from the files of game version 1.40.8.
+RINGS = {name+"Environment": rows for name, rows in dict(
+    BTS=[("[13]PillarTrackLaneRingsR", "PillarTrackLaneRing", 30, 0, "Cube"),
+         ("[14]PillarTrackLaneRingsR (1)", "PillarTrackLaneRing", 30, 0, "Cube")],
+    BigMirror=[("[12]BigTrackLaneRings", "BigTrackLaneRing", 15, 4, "Ring")],
+    CrabRave=[("[15]SmallTrackLaneRings", "SmallTrackLaneRing", 20, 0, "Ring")],
+    Default=[("[19]BigTrackLaneRings", "BigTrackLaneRing", 15, 4, "Ring"),
+             ("[18]SmallTrackLaneRings", "SmallTrackLaneRing", 30, 0, "Ring")],
+    Dragons=[("[14]BigTrackLaneRings", "BigTrackLaneRing", 15, 4, "Ring"),
+             ("[13]PanelsTrackLaneRings", "PanelsTrackLaneRing", 30, 0, "Ring")],
+    FitBeat=[("[12]BigCenterLightsTrackLaneRings", "BigCenterLightTrackLaneRing", 15, 2, "Ring"),
+             ("[11]PanelsLightsTrackLaneRings", "PanelLightTrackLaneRing", 15, 2, "Ring")],
+    GreenDay=[("[10]LightLinesTrackLaneRings", "LightLinesTrackLaneRing", 30, 2, None)],
+    GreenDayGrenade=[("[10]LightLinesTrackLaneRings", "LightLinesTrackLaneRing", 30, 2, None)],
+    Kaleidoscope=[("[6]DistantRings", "ConeRingBig", 20, 2, None), ("[5]SmallTrackLaneRings", "ConeRing", 20, 14, "Cone")],
+    Monstercat=[("[16]SmallTrackLaneRings", "SmallTrackLaneRing", 20, 0, "Ring")],
+    Nice=[("[12]BigTrackLaneRings", "BigTrackLaneRing", 10, 4, "Ring"),
+          ("[11]SmallTrackLaneRings", "SmallTrackLaneRing", 30, 0, "Ring")],
+    Origins=[("[17]BigLightsTrackLaneRings", "LightsTrackLaneRing", 15, 4, None)],
+    Panic=[("[15]Panels4TrackLaneRings", "Panels4TrackLaneRing", 30, 2, "Ring")],
+    Skrillex=[("[17]TrackLaneRings1", "SkrillexTrackRing1", 5, 12, None),
+              ("[18]TrackLaneRings2", "SkrillexTrackRing2", 5, 12, None)],
+    Timbaland=[("[14]PairLaserTrackLaneRings", "PairLaserTrackLaneRing", 10, 6, "Ring")],
+    Triangle=[("[10]BigTrackLaneRings", "BigTrackLaneRing", 15, 4, "Ring"),
+              ("[9]TriangleTrackLaneRings", "TriangleTrackLaneRing", 30, 0, "Ring")],
+).items()}
+NESTED = ("BTSEnvironment",)
+# Shared systems, the score panels and the player's own platform. Not even an exact name switches these off.
+NEVER = re.compile("CoreLighting|LightEffects|LightWithIdManager|BSBakedLighting|PlayersPlace|HUD", re.I)
+
+
 def scene(environment):
     """Paths, meshes and lights read from the local game by stage_backdrop_env.py. None without that file."""
     try:
         data = json.loads((CACHE/f"{environment}.json").read_text(encoding="utf-8"))
-        return data if data.get("format") == 3 and data["environment"] == environment else None
+        return data if data.get("format") in (3, 4) and data["environment"] == environment else None
     except (OSError, ValueError, KeyError):
         return None
 
@@ -60,26 +95,92 @@ def removable(environment):
     return {n: lamps.count(n) for n in sorted(names) if not KEEP.search(n)}
 
 
+def ring_sets(environment):
+    """The rings an environment spawns. An environment newer than the table is read from the local game file."""
+    keys, rows, nested = ("manager", "prefab", "count", "lamps", "solid"), RINGS.get(environment), environment in NESTED
+    found = [dict(zip(keys, row), nested=nested) for row in rows] if rows else [
+        dict({k: ring[k] for k in keys[1:4]}, manager=ring["manager"].partition("]Environment.")[2],
+             solid=ring["parts"][0]["name"] if ring["parts"] else None, nested=ring["nested"])
+        for ring in (scene(environment) or {}).get("rings", ())]
+    return [dict(ring, name=ring["manager"].rpartition("]")[2]) for ring in found]
+
+
+def lamps(environment):
+    """Direct children with built-in lights. One of them can be switched off by its exact name."""
+    data = scene(environment)
+    names = ([child(t["path"]) for t in data["tubes"] if t["active"] and t["id"]] if data else
+             [n for n in PROTECTED.get(environment, ()) if re.search("Light|Laser|Neon", n)])
+    return {n: names.count(n) for n in sorted(set(names)-{None}) if not NEVER.search(n)}
+
+
+def lookup(rule, path):
+    """Chroma's search for one object. None when Python cannot read the pattern."""
+    key, way = str(rule.get("id", "")), rule.get("lookupMethod", "Exact")
+    try:
+        return (bool(re.search(key, path)) if way == "Regex" else key == path if way == "Exact" else
+                key in path if way == "Contains" else path.startswith(key) if way == "StartsWith" else
+                path.endswith(key) if way == "EndsWith" else False)
+    except re.error:
+        return None
+
+
+def removed(rule):
+    """Switched off, shrunk to nothing or moved out of sight."""
+    away = [x for k in ("position", "localPosition") for x in rule.get(k) or [] if type(x) in (int, float)]
+    return rule.get("active") is False or rule.get("scale") in ([0, 0, 0], 0) or any(abs(x) >= 500 for x in away)
+
+
+def ring_state(chart, environment):
+    """{ring manager: "on", "off" or "unknown"} after the environment rules of a v3 chart.
+    A ring that is moved, resized or animated is unknown. The file does not show where it ends up."""
+    rules = [r for r in (chart.get("customData") or {}).get("environment") or () if r.get("id") and not r.get("duplicate")]
+    moves = ("scale", "position", "localPosition", "rotation", "localRotation", "track", "components")
+    result = {}
+    for ring in ring_sets(environment):
+        root = f"{environment}.[0]Environment"
+        manager = f"{root}.{ring['manager']}"
+        state = ["on"]*120  # Root numbers differ between games, so try more than there are rings.
+        for rule in rules:
+            gone, moved = removed(rule), any(k in rule for k in moves)
+            change = ("unknown" if moved and rule.get("active") is not False and "track" in rule else "off" if gone else
+                      "unknown" if moved else "on" if rule.get("active") is True else None)
+            if lookup(rule, "") is None and "Ring" in rule["id"]:
+                state = ["unknown" if s == "on" else s for s in state]
+                continue
+            if change is None:
+                continue
+            above = lookup(rule, manager) or ring["nested"] and lookup(rule, root)
+            if above and (ring["nested"] or change == "unknown"):
+                state = [change]*len(state)
+            for i in range(len(state)):
+                copy = (manager if ring["nested"] else "GameCore") + f".[{i}]{ring['prefab']}(Clone)"
+                if lookup(rule, copy) or change == "off" and ring["solid"] and lookup(rule, f"{copy}.[0]{ring['solid']}"):
+                    state[i] = change
+        left = ring["count"]-state.count("off")-state.count("unknown")
+        result[ring["name"]] = "on" if left > 0 else "unknown" if "unknown" in state else "off"
+    return result
+
+
 def profile(environment):
     """Checked names for the two known environments, otherwise names found in the extracted scene."""
     if environment in PROFILES:
         return PROFILES[environment]
     names = removable(environment)
     if not names:
-        raise ValueError(f"{environment}: 구조를 모름. stage_backdrop_env.py GAME_ROOT {environment}를 한 번 실행하세요.")
+        raise ValueError(UNKNOWN.format(environment))
     known = dict(structure=("Construction","TrackConstruction"), floor=("TrackMirror","Floor","FloorMirror","Mirror"),
                  spectrum=("Spectrograms",))
     return {g: next(n for n in options if n in names) for g, options in known.items() if any(n in names for n in options)}
 
 
 def target(environment, group):
-    """A group word, or the exact name of one structure listed by --list."""
+    """A group word, or the exact name of one structure or one light."""
     named = profile(environment)
     if group in named:
         return named[group]
-    if group in removable(environment):
+    if group in removable(environment) or group in lamps(environment):
         return group
-    raise ValueError(f"{environment}에서 끌 수 있는 구조물이 아닙니다. {group}. --list로 이름을 확인하세요.")
+    raise ValueError(f"{environment}에서 끌 수 있는 이름이 아닙니다. {group}. 구조물과 링은 --list로 확인하고, 조명은 정확한 이름을 하나씩 적으세요.")
 
 
 def protected(environment):
@@ -128,14 +229,27 @@ def accent(chart, start, end, *, event_type, light_id, width=.03, intensity=.45,
     return item
 
 
+def chosen(environment, groups):
+    """One (group, name, rule) per object. rings covers every spawned ring together with its manager."""
+    rows = []
+    for g in groups:
+        rings = [r for r in ring_sets(environment) if g in ("rings", r["name"])]
+        if rings:
+            rows += [(g, r["name"], rf"\]({re.escape(r['name'])}|{re.escape(r['prefab'])}\(Clone\))$") for r in rings]
+        elif g == "rings":
+            raise ValueError(f"{environment} has no spawned rings that this tool knows. Leave out --group rings")
+        else:
+            name = target(environment, g)
+            rows.append((g, name, r"(^|\])Environment\.\[\d+\]" + re.escape(name) + r"$"))
+    if len({name for _, name, _ in rows}) != len(rows):
+        raise ValueError("Name each structure once")
+    return [(g, name, dict(id=key, lookupMethod="Regex", active=False)) for g, name, key in rows]
+
+
 def selectors(groups=(), *, environment=MIRROR):
     """Allow a clean environment switch without removals. Reject broad selectors."""
     groups = list(groups)
-    names = [target(environment, g) for g in groups] if groups else profile(environment) and []
-    if len(set(names)) != len(names):
-        raise ValueError("Name each structure once")
-    return [dict(id=r"(^|\])Environment\.\[\d+\]" + re.escape(n) + r"$",
-                 lookupMethod="Regex", active=False) for n in names]
+    return [rule for _, _, rule in chosen(environment, groups)] if groups else profile(environment) and []
 
 
 def inspect(groups=(), inventory=None, *, environment=MIRROR):
@@ -146,12 +260,18 @@ def inspect(groups=(), inventory=None, *, environment=MIRROR):
     rules = selectors(groups, environment=environment)
     result = dict(environment=environment, state="environment_unverified", selectors=rules,
                   renderVerified=False, lighting="unverified")
-    names = [target(environment, g) for g in groups]
+    rows = chosen(environment, groups)
+    names = [name for _, name, _ in rows]
+    # Asked for by its exact name or as a ring. Its lights are counted in lightsLost.
+    asked = {name for g, name, _ in rows if g in (name, "rings") or environment not in PROFILES}
     known = scene(environment)
+    dark = {r["name"]: r["count"]*r["lamps"] for r in ring_sets(environment)}
     if known:
-        lamps = removable(environment)
-        result.update(lightsLost={n: lamps[n] for n in names if lamps.get(n)}, groupedLights=known["groupedTubes"])
+        dark = {**lamps(environment), **removable(environment), **dark}
+        result.update(groupedLights=known["groupedTubes"])
         inventory = inventory or dict(environment=environment, paths=known["paths"])
+    if known or any(dark.get(n) for n in names):
+        result.update(lightsLost={n: dark[n] for n in names if dark.get(n)})
     if inventory is None:
         return result
     if not isinstance(inventory,dict) or inventory.get("environment") != environment:
@@ -160,11 +280,11 @@ def inspect(groups=(), inventory=None, *, environment=MIRROR):
     if not isinstance(paths,list) or not paths or not all(isinstance(p,str) and p for p in paths):
         raise ValueError("Use a nonempty list of scene paths")
     matches, missing, unexpected, disabled = {}, [], [], set()
-    for group, rule in zip(groups,rules):
+    for group, name, rule in rows:
         hits = [p for p in paths if re.search(rule["id"],p)]
-        matches[group] = hits
+        matches.setdefault(group, []).extend(hits)
         if not hits:
-            missing.append(target(environment, group))
+            missing.append(name)
         if len(hits)>1 and environment in PROFILES:
             unexpected += hits
         for hit in hits:
@@ -180,8 +300,8 @@ def inspect(groups=(), inventory=None, *, environment=MIRROR):
         if (len(found)>1 and environment in PROFILES) or any(p in disabled for p in found):
             unexpected+=found
     for path in disabled:
-        if child(path) in names and environment not in PROFILES or child(path) in groups:
-            continue            # its lights are counted in lightsLost
+        if child(path) in asked:
+            continue
         if re.search("Light|Laser|HUD|PlayersPlace|Ring|Neon|Bloom|Tube", path.split("]Environment.")[-1], re.I):
             unexpected.append(path)
     if "controls" in inventory and environment not in PROFILES:
@@ -190,7 +310,7 @@ def inspect(groups=(), inventory=None, *, environment=MIRROR):
         controls = inventory["controls"]
         if not isinstance(controls,list) or not all(isinstance(c,dict) and c.get("path") in paths for c in controls):
             raise ValueError("Include the actual scene path for each light component")
-        unexpected.extend(c["path"] for c in controls if c["path"] in disabled)
+        unexpected.extend(c["path"] for c in controls if c["path"] in disabled and child(c["path"]) not in asked)
         signals = {c["event"]:c["group"] for c in controls if c.get("type")=="group"}
         devices = [c for c in controls if c.get("type")=="tube"]
         expected_rotors = set(p for key in PROTECTED[environment] if key.startswith("RotatingLasersPair")
@@ -202,6 +322,8 @@ def inspect(groups=(), inventory=None, *, environment=MIRROR):
         expected_rings=({"BigTrackLaneRings":[2,2,2,2]} if environment==MIRROR else
                         {"PanelsLightsTrackLaneRings":[1,1],"BigCenterLightsTrackLaneRings":[2,2]})
         for key,groups_on_ring in expected_rings.items():
+            if key in asked:
+                continue
             rig=[c for c in rings if c["path"] in root(key)]
             if len(rig)!=1 or rig[0].get("groups")!=groups_on_ring or rig[0].get("count",0)<=0:
                 missing.append("review ring lights on "+key)
@@ -319,16 +441,22 @@ def apply(chart, info, groups=(), *, inventory=None):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--environment", required=True, help="e.g. BigMirrorEnvironment")
-    p.add_argument("--list", action="store_true", help="Structures that can be switched off, with the lights each one carries")
+    p.add_argument("--list", action="store_true", help="Structures and rings that can be switched off, with the lights each one carries")
     p.add_argument("--group", dest="groups", metavar="NAME", action="append", default=[],
-                   help="structure, floor, spectrum, or one exact name from --list")
+                   help="structure, floor, spectrum, rings, one exact name from --list, or the exact name of one light")
     p.add_argument("--chart", type=Path, help="Inspect light IDs and event boxes in a v3 difficulty")
     p.add_argument("--inventory", type=Path, help="JSON with environment and paths from actual scene")
     a = p.parse_args()
     try:
         if a.list:
-            profile(a.environment)
-            print(json.dumps(dict(environment=a.environment, groups=profile(a.environment), structures=removable(a.environment)), indent=2, ensure_ascii=False))
+            rings = {r["name"]: dict(count=r["count"], opaque=bool(r["solid"]), lights=r["count"]*r["lamps"])
+                     for r in ring_sets(a.environment)}
+            result = dict(environment=a.environment, rings=rings)
+            if not rings or a.environment in PROFILES or scene(a.environment):
+                result.update(groups=profile(a.environment), structures=removable(a.environment))
+            else:
+                result.update(unknown=UNKNOWN.format(a.environment))
+            print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0
         inv = json.loads(a.inventory.read_text(encoding="utf-8-sig")) if a.inventory else None
         result = inspect(a.groups, inv, environment=a.environment)
@@ -344,4 +472,7 @@ def main():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
     raise SystemExit(main())

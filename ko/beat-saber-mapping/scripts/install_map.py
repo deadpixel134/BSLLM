@@ -283,6 +283,16 @@ def install(package, *, game, folder=None, previous=None, sha256=None, check=Fal
                 return dict(info, receipt=str(receipt))
 
 
+def brief(report):
+    """For the screen only. stage_review.py --final has shown the sentences per chart, and the receipt keeps everything."""
+    out = {k: v for k, v in report.items() if k not in ("format", "files", "stageReview")}
+    out["files"] = len(report["files"])
+    if review := report.get("stageReview"):
+        out["stageReview"] = {k: review[k] for k in ("song", "decision", "standard") if k in review}
+        out["stageReview"]["charts"] = [row["file"] for row in review["variants"]]
+    return out
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("package", type=Path, help="검증한 최종 맵 ZIP")
@@ -291,6 +301,7 @@ def main():
     p.add_argument("--previous", type=Path, help="이전 설치 기록 JSON 또는 이전 버전 ZIP")
     p.add_argument("--sha256", help="검증 당시 완성본 ZIP의 SHA-256")
     p.add_argument("--check", action="store_true", help="실제 변경 없이 설치 상태와 패키지 대조")
+    p.add_argument("--brief", action="store_true", help="파일별 해시와 난이도마다 되풀이되는 검토 문장을 빼고 출력")
     p.add_argument("--wait", type=float, default=5, metavar="MINUTES", help="게임이 켜져 있을 때 기다릴 시간. 기본 5분")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--stage-review", action="store_true", help="ZIP 옆의 원 요청과 곡 목록, 무대 검토를 확인")
@@ -303,7 +314,7 @@ def main():
         report = install(a.package, game=a.game_root, folder=a.folder, previous=a.previous,
                          sha256=a.sha256, check=a.check, stage_review=a.stage_review,
                          chart_review=a.chart_review, existing_map=a.existing_map, wait=a.wait)
-        print(json.dumps(report, ensure_ascii=False, indent=2))
+        print(json.dumps(brief(report) if a.brief else report, ensure_ascii=False, indent=2))
     except GameRunning:
         # Nothing in the library has changed. The same command finishes the job later.
         print(json.dumps(dict(status="waiting_for_game", changed=False, package=str(a.package),
@@ -315,6 +326,7 @@ def main():
 
 
 if __name__ == "__main__":
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
     sys.exit(main())

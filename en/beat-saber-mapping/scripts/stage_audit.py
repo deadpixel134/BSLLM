@@ -8,6 +8,7 @@ import hashlib
 import json
 import math
 import sys
+import traceback
 from collections import Counter, defaultdict
 from pathlib import Path
 from stage_cues import Clock, clean, digest, require, vec
@@ -42,19 +43,55 @@ def binding(info, filename):
     return found[0]
 
 
-def check_info(before, after, filename):
+def unlike(a, b, path=""):
+    """Names of the values that differ between two JSON objects."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return [x for k in sorted(set(a)|set(b)) for x in unlike(a.get(k), b.get(k), f"{path}.{k}" if path else k)]
+    if isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+        return [x for i, (p, q) in enumerate(zip(a, b)) for x in unlike(p, q, f"{path}[{i}]")]
+    return [] if a == b else [path]
+
+
+def plain(err):
+    """A bare key or type error names no cause. Say what could not be read and where."""
+    if isinstance(err, (ValueError, OSError)):
+        return str(err)
+    at = traceback.extract_tb(err.__traceback__)[-1]
+    return (f"Unsupported stage data, {type(err).__name__} {err} at {Path(at.filename).name}:{at.lineno}. "
+            "This tool cannot read it. Not a verdict on the stage")
+
+
+def same_setup(before, after, filename):
     a, u = binding(before, filename)
     b, v = binding(after, filename)
-    require(a == b and all(u.get(k) == v.get(k) for k in FIELDS) and
-            all(before.get(k) == after.get(k) for k in SCREEN), "Difficulty, NJS, clock or environment changed")
+    changed = ([] if a == b else ["_beatmapCharacteristicName"]) + [k for k in FIELDS if u.get(k) != v.get(k)] + [
+        k for k in SCREEN if before.get(k) != after.get(k)]
+    require(not changed, f"Difficulty, NJS, clock or environment changed: {', '.join(changed)}")
+    return u, v
+
+
+def same_play(before, result, info_before, info, filename):
+    """Both charts need the same notes, timing and environment. The stage itself is not judged here."""
+    require(str(result.get("version", "")).startswith("3.") and gameplay(before)==gameplay(result),
+            "v3 gameplay or timing differs from baseline")
+    same_setup(info_before, info, filename)
+    require(info.get("_songTimeOffset", 0) == 0, "Resolve nonzero audio offset by anchor before auditing")
+
+
+def check_info(before, after, filename):
+    u, v = same_setup(before, after, filename)
     old = u.get("_customData") or {}
     new = v.get("_customData") or {}
-    require(all(new.get(k) == value for k, value in old.items() if k != "_requirements"),
+    require(all(new.get(k) == value for k, value in old.items() if k not in ("_requirements", "_suggestions")),
             "Existing difficulty metadata removed")
     needed = new.get("_requirements", [])
     require(isinstance(needed,list) and set(old.get("_requirements", [])) <= set(needed),
             "Invalid or removed requirements")
-    # Only additions to mod requirements and to the Windows bundle field may differ.
+    # Chroma also switches on from the optional list. Noodle Extensions and Vivify do not.
+    offered = new.get("_suggestions", [])
+    require(isinstance(offered,list) and set(old.get("_suggestions", [])) <= set(offered) | set(needed),
+            "Invalid or removed suggestions")
+    # Only additions to the mod lists and to the Windows bundle field may differ.
     def stable(m):
         v=copy.deepcopy(m)
         root=v.get("_customData",{})
@@ -66,16 +103,19 @@ def check_info(before, after, filename):
             for item in group["_difficultyBeatmaps"]:
                 cd=item.get("_customData",{})
                 cd.pop("_requirements",None)
+                cd.pop("_suggestions",None)
                 if not cd:item.pop("_customData",None)
-        return digest(v)
-    require(stable(before)==stable(after),"Unrelated Info.dat changes")
+        return v
+    left, right = stable(before), stable(after)
+    require(left==right, f"Unrelated Info.dat changes: {', '.join(unlike(left, right)[:6])}. "
+            "Copy the merged Info.dat and take out only the mod lists and the bundle entry")
     for group in before["_difficultyBeatmapSets"]:
         for item in group["_difficultyBeatmaps"]:
             file=item["_beatmapFilename"]
             old_reqs=item.get("_customData",{}).get("_requirements",[])
             new_reqs=binding(after,file)[1].get("_customData",{}).get("_requirements",[])
             require(set(old_reqs)<=set(new_reqs),"Existing requirements removed")
-    return set(needed)
+    return set(needed) | ({"Chroma"} & set(offered))
 
 
 def points(rows, n, hidden=False, unit=False):
@@ -128,10 +168,8 @@ def additions(before, result):
 
 
 def audit(before, result, info_before, info, chart_name, proof=None, bundle=None, end=None):
-    require(str(result.get("version", "")).startswith("3.") and gameplay(before)==gameplay(result),
-            "v3 gameplay or timing differs from baseline")
+    same_play(before, result, info_before, info, chart_name)
     mods = check_info(info_before, info, chart_name)
-    require(info.get("_songTimeOffset", 0) == 0, "Resolve nonzero audio offset by anchor before auditing")
     clock = Clock(info["_beatsPerMinute"], before.get("bpmEvents", ()))
     layer = additions(before, result)
     cd = layer["customData"]
@@ -148,7 +186,7 @@ def audit(before, result, info_before, info, chart_name, proof=None, bundle=None
     ends = []
     for m in mats.values():
         require(set(m)=={"shader","color"} and m["shader"]=="Glowing" and vec(m["color"],4)[3]==0,
-                "Check material type or bloom alpha")
+                "Unsupported material. Only Glowing shapes with zero bloom alpha are read here. Review the rest separately")
     require({e["geometry"]["material"] for e in made}==set(mats),"Orphan material")
     if hidden:
         required.add("Chroma")
@@ -187,7 +225,7 @@ def audit(before, result, info_before, info, chart_name, proof=None, bundle=None
               "DestroyObject":{"id"},"InstantiatePrefab":{"id","asset","position","scale"},
               "SetMaterialProperty":{"asset","properties","duration"}}
         if k in spec:require(set(d)==spec[k], "Unsupported event property")
-        ends.append(b+dur)
+        ends.append(clock.reach(b,dur))
         if k in ("AnimateTrack","AssignPathAnimation"):
             t = d["track"]
             require(t in objs or t in fake, f"Dangling target {t}")
@@ -210,7 +248,7 @@ def audit(before, result, info_before, info, chart_name, proof=None, bundle=None
             stopped[t] = b
         elif k == "SetMaterialProperty":
             require(dur>0 and d["properties"], "Empty surface animation")
-            props.append((b,b+dur,d))
+            props.append((b,clock.reach(b,dur),d))
             required.add("Vivify")
         else:
             raise ValueError(f"Unsupported event {k}. Review separately")
@@ -232,7 +270,7 @@ def audit(before, result, info_before, info, chart_name, proof=None, bundle=None
         require(len(anim[t])==2, "Expected hidden preparation and timed reveal")
         (a, zero, f), (b, dur, d) = anim[t]
         require(set(f)=={"duration","track","dissolve"} and a==paths[t][0] and b-a>=5.99999 and zero==0 and f["dissolve"]==[[0,0]]
-                and w["b"]==b and w["d"]==dur, "Unsafe lifetime")
+                and clock.start(w["b"])==b and abs(clock.length(b,w["b"]+w["d"])-dur)<1e-6, "Unsafe lifetime")
         require(set(d) <= {"track","duration","dissolve","offsetPosition"}, "Review fake transform")
         require(max(v[0] for v in points(d["dissolve"],1,True,True))>0, "Invisible wall")
         if "offsetPosition" in d:
@@ -257,7 +295,7 @@ def audit(before, result, info_before, info, chart_name, proof=None, bundle=None
                 pair = (d["asset"],p["id"])
                 require(set(p)=={"type","id","value"} and p["type"]=="Float" and p["id"] in proof["floatProperties"] and pair not in seen,
                         "Unknown or overlapping shader property")
-                points(p["value"],1,True,True)
+                points(p["value"],1,True,p["id"]=="_Presence")
                 seen.add(pair)
         require(all((proof[k],"_Presence") in seen for k in ("material","motes")), "Incomplete material lifecycle")
     else:
@@ -296,6 +334,9 @@ def audit(before, result, info_before, info, chart_name, proof=None, bundle=None
 
 
 if __name__=="__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("before",type=Path)
     p.add_argument("after",type=Path)
@@ -309,4 +350,4 @@ if __name__=="__main__":
                 read(a.proof) if a.proof else None,v/"bundleWindows2021.vivify",a.end)
         print(json.dumps(r,ensure_ascii=False,indent=2))
     except (AttributeError,TypeError,KeyError,IndexError,ValueError,OSError) as e:
-        sys.exit(f"stage audit failed: {e}")
+        sys.exit(f"stage audit failed: {plain(e)}")

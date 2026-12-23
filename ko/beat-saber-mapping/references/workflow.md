@@ -12,7 +12,7 @@
 | 음량만 | [본편 음량과 전후 비교](audio-levels.md) → [설치](install.md) | 최신 설치본의 싱크·채보·무대·게임 설정을 보존해. 새 맵 질문은 생략해. |
 | 새 곡·재편곡·음원 교체 | 단계표를 따르고 [손동작 예](phrasing.md)를 참고해. 새 음원은 [음량 검사](audio-levels.md)도 해. | 짧은 MV와 실제 맵 음원을 구분해. |
 | 새 무대·전면 개편 | 무대만 만들면 단계표에서 채보 줄을 빼. 전환과 구도는 [흐름](stage-flow.md)을 참고해. | 채보 없이도 설계할 수 있어. 실제 가림을 확인하지 못했으면 밝혀. |
-| 부분 무대 수정 | [연출](stage-direction.md)과 [가독성](stage-readability.md)에서 해당 구간만 봐. 고친 뒤 `python -B -X utf8 scripts/stage_variants.py 고친.zip --before 원본.zip`으로 노트가, 두 파일을 비교해 다른 구간이 그대로인지 확인해. [가림 검사](handoffs.md#채보와-무대를-zip으로-묶어)(앞 파일은 무대 뺀 사본)와 가사는 고친 구간만 다시 봐. 전곡 검토는 하지 마. | 무대만 바꾸면 판정·회피·타이밍·NJS·점프 오프셋을 보존해. |
+| 부분 무대 수정 | [연출](stage-direction.md)과 [가독성](stage-readability.md)에서 해당 구간만 봐. 고친 뒤 `python -B -X utf8 scripts/stage_variants.py 고친.zip --before 원본.zip`으로 노트가, 두 파일을 비교해 다른 구간이 그대로인지 확인해. [가림 검사](handoffs.md#채보와-무대를-zip으로-묶어)(앞 파일은 무대 뺀 사본)와 가사는 고친 구간만 다시 봐. 가사 문구를 고치면 [원문부터 찾아](music-analysis.md#가사-확보와-동기화). 전곡 검토는 하지 마. | 무대만 바꾸면 판정·회피·타이밍·NJS·점프 오프셋을 보존해. |
 | 새 채보·재편곡 | 채보만 만들면 단계표에서 무대 줄을 빼. 음원 파악 후 첫 제안 전에 [패턴 사례](pattern-library.md)를 봐. 특정 플레이어용은 [허용한 참고 채보](personal-patterns.md)와 비교해. | 같은 음원에 판본을 통합하고 기존 안무를 보존해. |
 | 손·밀도·난이도 수정 | [동선](flow.md)·[외곽](outer-flow.md)·[대각선](diagonal-context.md)을 앞뒤 타까지 봐. | 대상 밖 판본을 유지해. 난이도 변경 전 [수정안 승인](checks.md#난이도를-바꾸기-전에-수정안-확인받기)을 확인해. |
 | Tech | [자세와 실제 Arc](tech-phrase.md), [초견 단서](tech-reading.md)를 함께 확인해. | 연출용 Arc를 끄더라도 손이 따라갈 길은 시범과 완성본에 표시해. |

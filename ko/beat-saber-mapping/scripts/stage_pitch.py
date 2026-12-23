@@ -41,6 +41,7 @@ def note(name):
 
 def plan(cues, clock, *, part, evidence, offset=0):
     """Convert one phrase from source seconds to installed audio seconds and v3 beats.
+    b and duration suit one animation event. It ends at off even across a tempo change.
 
     Each row contains start, end and one of note, level or pulse=True. Level is an
     ordinal height. Pulse represents timing only. Gaps are silent. Use independent

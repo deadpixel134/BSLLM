@@ -599,6 +599,17 @@ class ReviewCases:
         self.assertEqual(check(stage_review=True), "would_install")
         self.assertEqual(check(), "would_install")
         self.assertEqual(list(levels.iterdir()), [])
+        shown = {}
+        for extra in ((), ("--brief",)):
+            command = ["install_map.py", str(audio), "--game-root", str(self.root), "--stage-review", "--check", *extra]
+            with patch.object(sys, "argv", command), patch("sys.stdout", io.StringIO()) as screen:
+                install_map.main()
+            shown[extra] = screen.getvalue()
+        full, short = (json.loads(shown[k]) for k in ((), ("--brief",)))
+        self.assertLess(len(shown["--brief",])*2, len(shown[()]))
+        self.assertEqual(short["files"], len(full["files"]))
+        self.assertEqual(short["stageReview"]["charts"], [row["file"] for row in full["stageReview"]["variants"]])
+        self.assertEqual({k: full[k] for k in ("status", "folder", "zipSHA256")}, {k: short[k] for k in ("status", "folder", "zipSHA256")})
         self.sources.unlink()
         with self.assertRaises(ValueError):
             check()

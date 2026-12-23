@@ -29,7 +29,9 @@ def lyric_files(folder, package, data, sung=(), shown=None, seconds=None, **extr
     place = folder / "lyrics"
     place.mkdir(exist_ok=True)
     record = dict(audio=hashlib.sha256(data).hexdigest(), lines=[list(q) for q in sung], **extra)
-    if not sung:
+    if sung:
+        record.setdefault("source", {"from": None, "searched": "Synthetic tone, no published words"})
+    else:
         record.setdefault("checked", dict(**{"from": 0, "to": seconds or 1}, how="analyzed", finding="No voice in the synthetic tone"))
     (place / (package[:-4] + ".sung.json")).write_text(json.dumps(record), encoding="utf-8")
     if shown is not None:

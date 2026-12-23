@@ -149,4 +149,5 @@ def lettering(stage, label, line, start, end, rgb, highlight=None, delayed=None,
         j += 1
     require(delayed is None or 0 <= delayed < j, "Unknown emphasized character")
     if motion is not None:
-        return dict(tracks=tags, beats=[stage.clock.beat(t) for t in times], width=width*h/depth)
+        beats = [stage.clock.beat(t) for t in times]
+        return dict(tracks=tags, beats=[stage.clock.start(beats[0]), *beats[1:]], width=width*h/depth)

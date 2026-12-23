@@ -7,9 +7,7 @@ import copy
 import io
 import json
 import math
-import os
 from pathlib import Path
-import shutil
 import struct
 import subprocess
 import sys
@@ -18,6 +16,7 @@ import zlib
 from stage_audit import audit, read
 from stage_cues import Clock, Stage, require
 from stage_lettering import lettering
+from stage_media import binary
 
 FILE="ExpertPlusLightshow.dat"
 
@@ -100,7 +99,7 @@ def demo(folder,ffmpeg=None):
     require(not root.exists() and root.parent.is_dir(),"Choose a new folder under an existing project")
     require(not any(d.lower() in {"customlevels","customwiplevels","beat saber_data","customsongs"}
                     for d in root.parts),"Use a separate project folder")
-    ffmpeg=ffmpeg or os.getenv("FFMPEG") or shutil.which("ffmpeg") or "ffmpeg"
+    ffmpeg=ffmpeg or binary("ffmpeg") or "ffmpeg"
     data=subprocess.run([ffmpeg,"-hide_banner","-loglevel","error","-nostdin","-i","pipe:0",
                          "-c:a","libvorbis","-q:a","6","-f","ogg","pipe:1"],
                          input=tone(),stdout=subprocess.PIPE,check=True).stdout
@@ -125,6 +124,9 @@ def demo(folder,ffmpeg=None):
 
 
 if __name__=="__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--ffmpeg")

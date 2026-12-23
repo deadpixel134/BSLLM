@@ -11,12 +11,14 @@ $game = 'C:\Games\Beat Saber'
 $package = 'C:\Maps\Batch\Song.zip'
 $folder = 'Song - Artist'
 $verifiedHash = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash
-python -B scripts/install_map.py $package --game-root $game --folder $folder --sha256 $verifiedHash --stage-review --check
+python -B scripts/install_map.py $package --game-root $game --folder $folder --sha256 $verifiedHash --stage-review --brief --check
 if ($LASTEXITCODE -ne 0) { throw 'Review the package and installed files.' }
-python -B scripts/install_map.py $package --game-root $game --folder $folder --sha256 $verifiedHash --stage-review
+python -B scripts/install_map.py $package --game-root $game --folder $folder --sha256 $verifiedHash --stage-review --brief
 if ($LASTEXITCODE -ne 0) { throw 'Review the installer report.' }
-python -B scripts/install_map.py $package --game-root $game --folder $folder --sha256 $verifiedHash --stage-review --check
+python -B scripts/install_map.py $package --game-root $game --folder $folder --sha256 $verifiedHash --stage-review --brief --check
 ```
+
+`--brief` leaves out the sentences per difficulty that `--final` has shown and the hash of every file. The checks are the same, and an installation keeps all of it in the receipt.
 
 The first check can return `would_install` or `would_update`. If the game is running, the installer waits for it to close, five minutes by default or `--wait MINUTES`. After that it stops with `waiting_for_game` and exit code 3 without changing anything. Note the installation as pending, finish the other work and run the same command once more. If the game is still open, report the ZIP path and leave it pending. Do not force a shutdown. Expect `installed`, `updated` or `already_installed`, then `already_installed` from the final check. Preserve the adjacent `.zip.installed.json` receipt. Keep the original folder in `CodexMapBackups` until the user [chooses to delete that backup after delivery](workflow.md#cleanup-after-delivery). Report the path, SHA-256, backup location and test status.
 

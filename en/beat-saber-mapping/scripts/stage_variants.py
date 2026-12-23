@@ -174,11 +174,14 @@ def main():
     p.add_argument("--before", type=Path, help="Check one stage edit against its original package")
     p.add_argument("--environment", metavar="NAME", help="With --before, allow only the named environment and selected structural removals")
     p.add_argument("--group", action="append", default=[], metavar="NAME",
-                   help="structure, floor, spectrum or a name from stage_environment.py --list")
+                   help="structure, floor, spectrum, rings or a name from stage_environment.py --list")
     p.add_argument("--span", nargs=2, type=float, metavar=("START_SEC", "END_SEC"),
-                   help="With --before, project stage_cues additions on all charts using stage_sight")
+                   help="With --before, compare the shapes with the notes of all charts using stage_sight")
     p.add_argument("--fps", type=int, default=60)
     p.add_argument("--strict", action="store_true", help="Exit 1 on a --span review candidate")
+    p.add_argument("--all", action="store_true",
+                   help="With --span, print every row. By default a long list keeps one row for each of its first 5 tracks "
+                        "and notShown counts the rest.")
     a = p.parse_args()
     if a.before and len(a.maps) != 1:
         p.error("Compare one edited package per --before")
@@ -186,8 +189,8 @@ def main():
         p.error("--group needs --environment")
     if a.environment and (not a.before or a.span):
         p.error("--environment requires --before and a separate review of the final scene")
-    if (a.span and not a.before) or (a.strict and not a.span):
-        p.error("--span requires --before, --strict requires --span")
+    if (a.span and not a.before) or ((a.strict or a.all) and not a.span):
+        p.error("--span requires --before, --strict and --all require --span")
 
     if a.span:
         try:
@@ -198,14 +201,27 @@ def main():
             p.error("--span uses NumPy. Omit --span for the standard-library jump and binding inventory.")
 
     def project(row, info, chart, old_info, old):
-        return sight.measure(old, chart, old_info, info, row["chart"], a.span,
-                             fps=a.fps, near=.65, motion=True)
+        try:
+            found = sight.measure(old, chart, old_info, info, row["chart"], a.span,
+                                  fps=a.fps, near=.65, motion=True)
+        except sight.NotJudged as err:
+            return dict(judged="none", reason=str(err), needsReview=False)
+        return found if a.all else sight.brief(found, 5)
 
     try:
         result = inventory(a.maps, before=a.before, review=project if a.span else None, environment=a.environment, groups=a.group)
         if a.span:
-            result["needsReview"] = any(r["review"]["needsReview"] for r in result["maps"][0]["charts"])
+            charts = result["maps"][0]["charts"]
+            result["needsReview"] = any(r["review"]["needsReview"] for r in charts)
         print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
+        if a.span:
+            left = [f"{r['chart']} ({r['review']['judged']})" for r in charts if r["review"]["judged"] != "all"]
+            if left:
+                print("stage variants did not judge everything. See unread and reason in", ", ".join(left), file=sys.stderr)
+            if any("notShown" in r["review"] for r in charts):
+                print("stage variants cut long lists. See notShown, and add --all for every row", file=sys.stderr)
+            if all(r["review"]["judged"] == "none" for r in charts):
+                return 3
         return int(a.strict and result["needsReview"])
     except (ValueError, IndexError, KeyError, TypeError, AttributeError, OSError, OverflowError, BadZipFile) as err:
         print(f"stage variants failed: {err}", file=sys.stderr)
@@ -213,4 +229,7 @@ def main():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
     sys.exit(main())

@@ -44,6 +44,15 @@ def setting_doubts(info, entry, name, kept=None):
     return doubts
 
 
+def place_name(info, mode, entry):
+    """The environment one difficulty is played in."""
+    names = info.get("_environmentNames") or info.get("environmentNames") or []
+    i = entry.get("_environmentNameIdx", entry.get("environmentNameIdx", 0))
+    if names and type(i) is int and 0 <= i < len(names):
+        return names[i]
+    return info.get("_allDirectionsEnvironmentName" if mode in ("360Degree", "90Degree") else "_environmentName")
+
+
 def map_files(archive):
     """Apply the same member rules to ZIP-only delivery and installation."""
     files = {}
@@ -253,7 +262,8 @@ def song_seconds(data):
     return samples / rate if samples and at >= len(data) else None  # A gap or a second stream has no clear end.
 
 
-def estimate_for(label, spec, forecast, row, entry, chart_hash):
+def estimate_for(label, spec, forecast, row, entry, chart_hash, late=None):
+    """A star estimate belongs to one merged chart file. A trial build notes a missing one in late and goes on."""
     estimate = None
     if "stars" in spec or "stars" in forecast:
         ratings = row.get("ratings", {})
@@ -262,9 +272,13 @@ def estimate_for(label, spec, forecast, row, entry, chart_hash):
         if rating is None and "stars" not in spec:
             return None
         njs = entry.get("_noteJumpMovementSpeed", entry.get("noteJumpMovementSpeed"))
-        require(positive(njs) and isinstance(rating, dict) and rating.get("sha256") == chart_hash
-                and rating.get("njs") == njs and filled(rating.get("basis")),
-                f"{label}: missing or stale estimate. Record basis, estimate, njs={njs}, sha256={chart_hash}")
+        fits = (positive(njs) and isinstance(rating, dict) and rating.get("sha256") == chart_hash
+                and rating.get("njs") == njs and filled(rating.get("basis")))
+        problem = f"{label}: missing or stale estimate. Record basis, estimate, njs={njs}, sha256={chart_hash}"
+        if late is not None and not fits:
+            late.append((label, problem))
+            return None
+        require(fits, problem)
         estimate = rating.get("estimate")
         interval(estimate, label)
     return estimate
@@ -378,7 +392,7 @@ def compare_forecast(forecast, row, song, record, average, peak, stars):
     record["forecast"] = metrics
 
 
-def verify(archive, files, info, scope, row, song, *, strict=True, length=None, kept=None):
+def verify(archive, files, info, scope, row, song, *, strict=True, length=None, kept=None, late=None):
     def member(name):
         require(filename(name) and name.casefold() in files and files[name.casefold()].file_size,
                 f"Missing or empty map file: {name}")
@@ -446,7 +460,9 @@ def verify(archive, files, info, scope, row, song, *, strict=True, length=None, 
             start, number = peak_window(beats, chart, info, timing)
             peak = Fraction(number, 5)
             rec.update(peakNps=float(peak), peakStartSeconds=start)
-        estimate = estimate_for(target, spec, forecast, row, entry, chart_hash)
+        estimate = estimate_for(target, spec, forecast, row, entry, chart_hash, late)
+        if late is not None and estimate is None:
+            spec = {k: v for k, v in spec.items() if k != "stars"}
         if spec:
             rec["requirements"] = requirements(target, spec, average, estimate)
             if rec["requirements"].get("stars") == "uncertain":
