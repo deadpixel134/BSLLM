@@ -1,6 +1,6 @@
 # Beat Saber Mapping
 
-[English skill](en/beat-saber-mapping/SKILL.md) · [한국어 스킬](ko/beat-saber-mapping/SKILL.md) · [Downloads / 다운로드](https://github.com/deadpixel134/beat-saber-mapping/releases/latest)
+[English skill](en/beat-saber-mapping/SKILL.md) · [한국어 스킬](ko/beat-saber-mapping/SKILL.md) · [Downloads / 다운로드](https://github.com/deadpixel134/BSLLM/releases/latest)
 
 A Codex skill for creating and reviewing Beat Saber custom maps. Plan how the player moves between phrases, place musical effects behind the action, and check the approach of each difficulty. Try the stage preview with Python alone.
 
@@ -10,10 +10,10 @@ A Codex skill for creating and reviewing Beat Saber custom maps. Plan how the pl
 
 | Edition | ZIP | Guide |
 | --- | --- | --- |
-| English | [beat-saber-mapping-en.zip](https://github.com/deadpixel134/beat-saber-mapping/releases/latest/download/beat-saber-mapping-en.zip) | [Workflow and tools](en/beat-saber-mapping/SKILL.md) |
-| 한국어 | [beat-saber-mapping-ko.zip](https://github.com/deadpixel134/beat-saber-mapping/releases/latest/download/beat-saber-mapping-ko.zip) | [제작 순서와 도구](ko/beat-saber-mapping/SKILL.md) |
+| English | [beat-saber-mapping-en.zip](https://github.com/deadpixel134/BSLLM/releases/latest/download/beat-saber-mapping-en.zip) | [Workflow and tools](en/beat-saber-mapping/SKILL.md) |
+| 한국어 | [beat-saber-mapping-ko.zip](https://github.com/deadpixel134/BSLLM/releases/latest/download/beat-saber-mapping-ko.zip) | [제작 순서와 도구](ko/beat-saber-mapping/SKILL.md) |
 
-1. Download one ZIP and compare it with [SHA256SUMS.txt](https://github.com/deadpixel134/beat-saber-mapping/releases/latest/download/SHA256SUMS.txt). Both editions have the same skill name and tools. English guides condense the Korean references.
+1. Download one ZIP and compare it with [SHA256SUMS.txt](https://github.com/deadpixel134/BSLLM/releases/latest/download/SHA256SUMS.txt). Both editions have the same skill name and tools. English guides condense the Korean references.
 2. Extract the enclosed `beat-saber-mapping` folder into your Codex skills directory. For example, check for `~/.agents/skills/beat-saber-mapping/SKILL.md`. Keep customized versions separate. Restart Codex if needed.
 3. Attach your own track or map and invoke `$beat-saber-mapping`. Use Python 3.12 or later. Only local map installation requires Windows and a verified game path. Specify review or ZIP delivery in your prompt to leave the game untouched.
 
@@ -81,9 +81,9 @@ The preview is a geometric diagram. The two read-only inspections return `enviro
 
 ## Find gaps and stray lights in a Vivify stage · 빈 배경과 떠 있는 조명 찾기
 
-[stage_backdrop.py](en/beat-saber-mapping/references/stage-focus.md#fix-empty-background-or-built-in-lights-only-under-these-conditions) draws a map's Vivify prefabs together with the built-in environment and lists places where the background shows through or a built-in light floats over the scene. The game stays closed. Results are candidates, not verdicts. It needs Unity 2021.3 on Windows, NumPy, SciPy and Pillow, plus UnityPy to read environments from your own copy of the game. Only Big Mirror has been compared with real game pictures so far. Grouped lights, Noodle walls, particles and screen effects are not modeled.
+[stage_backdrop.py](en/beat-saber-mapping/references/stage-focus.md#fix-empty-background-or-built-in-lights-only-under-these-conditions) draws a map's Vivify prefabs together with the built-in environment and lists places where the background shows through, a built-in light floats over the scene or the scenery covers a note. With `--look` it draws chosen seconds with the notes in the scene, with `--lines` one picture per caption line. The game stays closed. Results are candidates, not verdicts. It needs Unity 2021.3 on Windows, NumPy, SciPy and Pillow, plus UnityPy to read environments from your own copy of the game. Only Big Mirror has been compared with real game pictures so far. Grouped lights, Noodle walls, particles and screen effects are not modeled.
 
-[stage_backdrop.py](ko/beat-saber-mapping/references/stage-focus.md#빈-배경과-기본-조명은-조건에-맞을-때만-고치기)는 맵의 Vivify 프리팹과 게임 기본 환경을 함께 그려, 배경이 새거나 기본 조명이 장면 위에 떠 있는 곳을 찾습니다. 게임은 켜지 않습니다. 결과는 결함 판정이 아니라 확인할 후보입니다. Windows용 Unity 2021.3, NumPy, SciPy, Pillow가 필요하고, 자신의 게임에서 환경 자료를 뽑을 때는 UnityPy도 필요합니다. 실제 게임 화면과 대조한 환경은 아직 Big Mirror뿐입니다. 그룹 조명, Noodle 벽, 입자, 화면 효과는 계산하지 않습니다.
+[stage_backdrop.py](ko/beat-saber-mapping/references/stage-focus.md#빈-배경과-기본-조명은-조건에-맞을-때만-고치기)는 맵의 Vivify 프리팹과 게임 기본 환경을 함께 그려, 배경이 새거나 기본 조명이 장면 위에 떠 있거나 무대가 노트를 가리는 곳을 찾습니다. `--look`은 고른 초의 무대에 노트를 넣은 그림을, `--lines`는 자막 줄마다 그림 한 장을 그립니다. 게임은 켜지 않습니다. 결과는 결함 판정이 아니라 확인할 후보입니다. Windows용 Unity 2021.3, NumPy, SciPy, Pillow가 필요하고, 자신의 게임에서 환경 자료를 뽑을 때는 UnityPy도 필요합니다. 실제 게임 화면과 대조한 환경은 아직 Big Mirror뿐입니다. 그룹 조명, Noodle 벽, 입자, 화면 효과는 계산하지 않습니다.
 
 ## Guides · 주제별 가이드
 

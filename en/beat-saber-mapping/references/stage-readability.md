@@ -3,7 +3,7 @@
 Plan clear swings, note approaches, HUD and lettering. Preserve gameplay and jump settings during visual edits. Once merged, run one geometric pass across each chart.
 
 - Use tempo changes, NJS and jump offsets to trace notes from pre-jump through the hit. Project translated, rotated and scaled bounds at matching times. Flag only overlap in front of notes or the HUD, including depth crossings. Keep central scenery behind notes.
-- For supported additions use [stage_sight](stage-tools.md) with `--near 0.65 --motion`. Use real bounds for custom meshes. Identify unmodelled video, bloom and shaders. Verify suspected obstructions locally before changing the stage.
+- For supported additions use [stage_sight](stage-tools.md) with `--near 0.65 --motion`, and for Vivify bundles [stage_backdrop](stage-focus.md#fix-empty-background-or-built-in-lights-only-under-these-conditions). Use real bounds for custom meshes. Identify unmodelled video, bloom and shaders. Verify suspected obstructions locally before changing the stage.
 
 **Use the diagnostics below only as needed.** If the next arrow appears late or a dodge cue disappears, inspect timing and depth locally. If lettering blends into the background, check contrast and exposure. Reserve per-eye projection, frame analysis and layer toggles for suspected problems or specific requests. Adjust only confirmed obstructions.
 
@@ -51,7 +51,7 @@ python -B scripts/stage_sight.py old/ExpertPlus.dat new/ExpertPlus.dat --span 32
 python -B scripts/stage_readability.py samples.json --strict
 ```
 
-Use NumPy for projection. The first two windows above use audio seconds. For an environment change, first check its switch separately. Project additions against a baseline that already uses the new environment. Supply a corresponding Info.dat beside each DAT. `--before` alone checks bindings and gameplay. `--span` projects supported [stage_cues](../scripts/stage_cues.py) additions. In strict mode investigate exit 1 for candidates and 2 for invalid input. Unsupported object types, custom shaders, full arc bodies and actual glow require separate inspection. A clean result cannot certify those layers.
+Use NumPy for projection. The first two windows above use audio seconds. For an environment change, first check its switch separately. Project additions against a baseline that already uses the new environment. Supply a corresponding Info.dat beside each DAT. `--before` alone checks bindings and gameplay. `--span` compares the shapes and walls of every difficulty with its notes. A difficulty that cannot be judged stays as `judged: none` while the others are checked. In strict mode investigate exit 1 for candidates and 2 for invalid input. Exit 3 means nothing could be judged. Everything in [`unread`](stage-tools.md#try-an-original-18-second-exercise), custom shaders, full arc bodies and actual glow require separate inspection. A clean result cannot certify those layers.
 
 Use [stage_sight](../scripts/stage_sight.py) for map defaults first. A matching replay may then supply either `--jump-distance` in metres or `--player-offset` in beats. Keep the observed height and play modifiers separate from the map defaults. Recheck the edited passage in charts sharing the change and restrict any remaining adjustment to its affected variant.
 

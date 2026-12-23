@@ -25,13 +25,14 @@ $game = 'C:\Games\Beat Saber'
 $package = 'C:\Maps\Batch\Song - Artist (Tech).zip'
 $folder = 'Song - Artist (Tech)'
 $verifiedHash = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash
-python -B -X utf8 scripts/install_map.py $package --game-root $game --folder $folder --sha256 $verifiedHash --stage-review --check
+python -B -X utf8 scripts/install_map.py $package --game-root $game --folder $folder --sha256 $verifiedHash --stage-review --brief --check
 if ($LASTEXITCODE -ne 0) { throw '패키지와 기존 설치 파일을 확인하세요.' }
-python -B -X utf8 scripts/install_map.py $package --game-root $game --folder $folder --sha256 $verifiedHash --stage-review
+python -B -X utf8 scripts/install_map.py $package --game-root $game --folder $folder --sha256 $verifiedHash --stage-review --brief
 if ($LASTEXITCODE -ne 0) { throw '맵 설치 결과를 확인하세요.' }
-python -B -X utf8 scripts/install_map.py $package --game-root $game --folder $folder --sha256 $verifiedHash --stage-review --check
+python -B -X utf8 scripts/install_map.py $package --game-root $game --folder $folder --sha256 $verifiedHash --stage-review --brief --check
 ~~~
 
+- `--brief`는 `--final`에서 이미 본 곡별 문장과 파일별 해시를 빼고 보여 줘. 검사는 같고, 설치하면 전체가 아래 `.installed.json`에 남아.
 - 게임 실행 중에는 강제 종료하지 않고 종료를 기다려. 기본 5분이고 `--wait 분`으로 바꿔. 그때까지 안 꺼지면 아무것도 바꾸지 않고 `waiting_for_game`과 종료 코드 3으로 끝나. **설치 대기로 적고 남은 일을 먼저 해.** 다 끝나면 같은 명령을 한 번 더 실행해. 그래도 켜져 있으면 ZIP 경로와 함께 설치 대기라고 알리고 마쳐. 기다리는 동안 변경된 파일은 다시 검증해. 설치 완료 전에는 성공으로 보고하지 마.
 - 첫 설치와 갱신은 ZIP 옆의 `<파일명>.zip.installed.json`에 실제 대상·ZIP과 파일별 SHA-256·백업 위치를 기록해. 같은 경로로 다시 만들 때 이 기록을 보존해. 이전 작업에서 만든 맵이나 ZIP 이름이 바뀐 갱신은 설치 전 검사와 설치 명령 양쪽에 `--previous "이전.zip"` 또는 `--previous "이전설치.json"`을 추가해. JSON에는 실제 경로 `folder`와 파일별 SHA-256 사전 `files`가 필요해.
 - 기존 설치본이 이전 기록과 모두 일치할 때만 교체해. 기존 폴더 전체는 실제 `CustomLevels`와 같은 상위 폴더의 `CodexMapBackups`에 옮겨. [작업 완료 후 백업 삭제에 동의](workflow.md#완료-후-정리)할 때까지 보존해. 교체 검사가 실패하면 이전 폴더를 복구해. 일치하지 않는 파일이 있으면 작업 기록과 수동 변경을 먼저 대조해. 현재 파일로 이전 기록을 꾸며 통과시키지 마.

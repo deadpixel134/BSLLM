@@ -1,12 +1,12 @@
-"""Offline angular overlap samples for NEW stage_cues geometry and ribbons.
+"""Offline angular overlap samples of stage shapes and decorative walls against the notes.
 
-Run on two project copies with matching V2 Info.dat and v3 chart names.
+Run on two project copies with matching V2 Info.dat and v3 chart names. Everything readable in the
+second chart is checked. The rest is listed under "unread" and stays unverified.
 This is a screening tool. A clear sample does not establish safety, visibility,
 or readability in game. The original chart is never modified.
 """
 from __future__ import annotations
 import argparse
-import copy
 import json
 import math
 from collections import defaultdict
@@ -14,33 +14,20 @@ from pathlib import Path
 import sys
 
 import numpy as np
-from stage_audit import additions, audit, binding, hides, read
+from stage_audit import audit, binding, plain, read, same_play
 from stage_motion import jump_profile, map_jump
 from stage_cues import Clock, clean, require, vec
+from stage_shapes import Scene, Unread, runs
 
-BUNDLE = {"InstantiatePrefab", "DestroyObject", "SetMaterialProperty", "SetGlobalProperty", "SetCameraProperty",
-          "SetRenderingSettings", "CreateCamera", "CreateScreenTexture", "Blit", "SetAnimatorProperty", "AssignObjectPrefab"}
+EYE_GAP = .05  # Metres. Whatever is closer to the eye is cut off before projecting.
+NOTES = ("colorNotes", "bombNotes", "sliders", "burstSliders")
+STILL = {"color", "spawnEffect", "disableSpawnEffect", "disableDebris"}  # Custom note data that moves nothing.
+CORNERS = np.array([[1 if i & bit else -1 for bit in (1, 2, 4)] for i in range(8)], dtype=float)
+EDGES = np.array([(i, i | bit) for bit in (1, 2, 4) for i in range(8) if not i & bit])
 
 
 class NotJudged(ValueError):
     """This tool cannot read the stage. Neither a pass nor a defect."""
-
-
-def without_bundle(chart, info):
-    """Copies without Vivify events and bundle id. Bundle contents are outside this model."""
-    chart, info = copy.deepcopy(chart), copy.deepcopy(info)
-    events = chart.get("customData", {}).get("customEvents", [])
-    kept = [e for e in events if e["t"] not in BUNDLE]
-    if len(kept) != len(events):
-        chart["customData"]["customEvents"] = kept
-    root = info.get("_customData", {})
-    if "_assetBundle" in root:
-        root["_assetBundle"].pop("_windows2021", None)
-        if not root["_assetBundle"]:
-            root.pop("_assetBundle")
-        if not root:
-            info.pop("_customData")
-    return chart, info, sum(e["t"] == "InstantiatePrefab" for e in events)
 
 
 PRESET = Path(__file__).resolve().parents[1] / "references" / "stage-preset.json"
@@ -78,61 +65,6 @@ def panel_bounds(cfg, eye):
         center = np.array([[(left+right)/2, y+(bottom+top)/2, depth]])
         bounds.append(box_angles(center, [(right-left)/2, (top-bottom)/2, .0065], eye[:2])[0])
     return np.array(bounds)
-
-
-def animations(data):
-    tracks, bases = {}, {}
-    for event in data.get("customEvents", []):
-        d = event["d"]
-        if event["t"] == "AssignPathAnimation":
-            bases[d["track"]] = np.array(d["definitePosition"][0][:3])*.6
-        elif event["t"] == "AnimateTrack" and d["duration"]:
-            tracks[d["track"]] = event["b"], d
-    for obj in data.get("environment", []):
-        if hides(obj):
-            continue
-        t = obj["track"]
-        yield t, *tracks[t], obj, None
-    for obj in data.get("fakeObstacles", []):
-        d = obj["customData"]
-        t = d["track"]
-        require(np.allclose(d["coordinates"], [-d["size"][0]/2, 0], atol=1e-6),
-                "Unknown decorative pivot")
-        yield t, *tracks[t], d, bases[t]
-
-
-def boxes(row, clock, span, fps):
-    """Linear timed keys are evaluated on the actual beat timeline, including BPM changes."""
-    tag, b, d, obj, base = row
-    b1 = b + d["duration"]
-    first = max(span[0], clock.second(b))
-    last = min(span[1], clock.second(b1))
-    if first >= last:
-        return None
-    frames = np.arange(math.ceil(first*fps), math.ceil(last*fps), dtype=np.int64)
-    t = frames/fps
-    phase = np.maximum(0, np.searchsorted(clock.t, t, side="right")-1)
-    beat = np.asarray(clock.b)[phase]+(t-np.asarray(clock.t)[phase])*np.asarray(clock.r)[phase]
-    u = np.clip((beat-b)/d["duration"], 0, 1)
-    def values(field):
-        keys = np.asarray(d[field], dtype=float)
-        return np.column_stack([np.interp(u, keys[:, -1], rows) for rows in keys[:, :-1].T])
-    rx, ry, roll = obj["localRotation"]
-    require(rx == ry == 0, "Only Z rotation is projected")
-    c, s = math.cos(math.radians(roll)), math.sin(math.radians(roll))
-    if base is None:
-        w, h, z = values("scale").T
-        centers = values("position") if "position" in d else np.tile(obj["position"], (len(u),1))
-        use = np.maximum(w, h) > .008
-    else:
-        w, h, z = np.asarray(obj["size"])*.6
-        centers = np.tile(base + np.array([-h*s, h*c, z])*.5, (len(u),1))
-        if "offsetPosition" in d:
-            centers += values("offsetPosition")*.6
-        use = values("dissolve")[:, 0] > .03
-    half = np.column_stack(np.broadcast_arrays((abs(c)*w+abs(s)*h)*.5, (abs(s)*w+abs(c)*h)*.5,
-                                                .5*z, u))[:, :3]
-    return frames[use], centers[use], half[use]
 
 
 def _starts(chart):
@@ -253,48 +185,63 @@ def edge_intervals(a, b, c, d):
         yield k, hit, lo[hit], hi[hit]
 
 
-def motion_steps(t, i, j, labels):
-    """Adjacent samples with the same cue, track and view only."""
-    order = np.lexsort((t[i], labels[j]))
-    x, y = order[:-1], order[1:]
-    valid = (t[i[y]] == t[i[x]]+1) & (labels[j[x]] == labels[j[y]])
-    x, y = x[valid], y[valid]
-    return i[x], i[y], j[x], j[y]
+def corners(center, axes, eye):
+    return (center[:, :, None]+axes@CORNERS.T).transpose(0, 2, 1)-[*eye[:2], 0]
 
 
-def edge_passes(steps, t, obj, notes, labels, fps, eye, *, near=None, note_far=None, overlay=False):
-    """Merge only touching intervals for a single edge, cue and viewpoint."""
-    x, y, p, q = steps
-    if not len(x):
-        return
-    for k, hit, lo, hi in edge_intervals(obj[x], obj[y], notes[p], notes[q]):
-        current = None
-        for h, start, end in zip(hit, lo, hi):
-            cue = str(labels[p[h]])
-            first = (int(t[x[h]])+float(start))/fps
-            last = (int(t[x[h]])+float(end))/fps
-            speed = float(abs(obj[y[h],k]-obj[x[h],k])*fps)
-            relation = "unknown"
-            if overlay:
-                relation = "overlay"
-            elif near is not None and note_far is not None:
-                # Compare the two depths only while the edge intersects the note.
-                # A possible crossing anywhere within this interval needs review.
-                a = near[x[h]] - note_far[p[h]]
-                b = near[y[h]] - note_far[q[h]]
-                sep = min(a+(b-a)*start, a+(b-a)*end)
-                relation = "behind" if sep > 0 else "possible_obstruction"
-            if (current is None or current["cue"] != cue or current["depth"] != relation
-                    or first > current["end"] + 1e-10):
-                if current is not None:
-                    yield current
-                current = dict(cue=cue, eye=eye, edge="left" if k == 0 else "right",
-                               start=first, end=last, peakDegPerSec=speed, depth=relation)
-            else:
-                current["end"] = last
-                current["peakDegPerSec"] = max(current["peakDegPerSec"], speed)
-        if current is not None:
-            yield current
+def silhouette(center, axes, eye, near, far):
+    """Corners of each tilted box between two depths as the eye sees them, and which of them exist."""
+    p = corners(center, axes, eye)
+    a, b = p[:, EDGES[:, 0]], p[:, EDGES[:, 1]]
+    found, exists = [p], [(p[..., 2] >= near) & (p[..., 2] <= far)]
+    for depth in (near, far):
+        depth = np.broadcast_to(depth, (len(p), 1))
+        crossing = (a[..., 2]-depth)*(b[..., 2]-depth) < 0
+        f = np.divide(depth-a[..., 2], b[..., 2]-a[..., 2], out=np.zeros(crossing.shape), where=crossing)
+        cut = a+(b-a)*f[..., None]
+        cut[..., 2] = depth
+        found.append(cut)
+        exists.append(crossing)
+    p, exists = np.concatenate(found, axis=1), np.concatenate(exists, axis=1)
+    return p[..., :2]/np.where(exists, p[..., 2], 1)[..., None], exists
+
+
+def tilted_angles(center, axes, eye, spread=0.):
+    """Bounds of each tilted box in degrees, without the empty corners of its upright frame.
+    With a spread they hold for every eye up to that far away from this one."""
+    p = corners(center, axes, eye)
+    out = np.empty((len(p), 4))
+    whole = p[..., 2].min(axis=1) > EYE_GAP
+    xy, z = p[whole][..., :2], p[whole][..., 2:]
+    out[whole, :2], out[whole, 2:] = ((xy-spread)/z).min(axis=1), ((xy+spread)/z).max(axis=1)
+    if not whole.all():
+        xy, exists = silhouette(center[~whole], axes[~whole], eye, EYE_GAP, 1e9)
+        exists, spread = exists[..., None], np.asarray(spread)/EYE_GAP
+        out[~whole, :2] = np.where(exists, xy, np.inf).min(axis=1)-spread
+        out[~whole, 2:] = np.where(exists, xy, -np.inf).max(axis=1)+spread
+    return np.degrees(np.arctan(out))
+
+
+def reaches(center, axes, eye, target, far):
+    """Does the part of each tilted box up to a depth meet its target rectangle?
+    The upright frame of a long diagonal line is mostly empty, so compare the outline itself:
+    two convex shapes are apart when a line along one of their edges separates them."""
+    far = np.broadcast_to(np.asarray(far, dtype=float), (len(center),))[:, None]
+    result = np.zeros(len(center), dtype=bool)
+    for s in (slice(i, i+20000) for i in range(0, len(center), 20000)):
+        c, a = center[s], axes[s]
+        xy, exists = silhouette(c, a, eye, EYE_GAP, np.minimum(far[s], 1e9))
+        p = corners(c, a, eye)
+        faces = np.cross(a[:, :, [1, 2, 0]], a[:, :, [2, 0, 1]], axis=1).transpose(0, 2, 1)
+        lines = np.concatenate([np.cross(p[:, EDGES[:, 0]], p[:, EDGES[:, 1]])[..., :2], faces[..., :2],
+                                np.broadcast_to(np.eye(2), (len(c), 2, 2))], axis=1)
+        box = np.tan(np.radians(target[s]))[:, [[0, 1], [2, 1], [0, 3], [2, 3]]]
+        shape, rect = lines@xy.transpose(0, 2, 1), lines@box.transpose(0, 2, 1)
+        exists = exists[:, None]
+        apart = ((np.where(exists, shape, -np.inf).max(axis=2) < rect.min(axis=2))
+                 | (np.where(exists, shape, np.inf).min(axis=2) > rect.max(axis=2)))
+        result[s] = exists[:, 0].any(axis=1) & ~apart.any(axis=1)
+    return result
 
 
 def front_overlap(center, half, eye, target, far):
@@ -375,25 +322,270 @@ def clip_masks(lo, hi, planes):
             "farOutside": lo > back, "farCrossing": (hi > back) & (lo <= back)}
 
 
+def fold(rows, *keys):
+    """Join columns collected in pieces and put them in order. The first key counts most."""
+    columns = [np.concatenate(c) for c in zip(*rows)]
+    order = np.lexsort([columns[k] for k in reversed(keys)])
+    return [c[order] for c in columns]
+
+
+class Sight:
+    """Compare batches of placed shapes with the notes and the HUD, eye by eye."""
+
+    def __init__(self, before, clock, profile, span, fps, near, far, pad, cfg, depth, eyes, motion):
+        self.fps, self.pad, self.depth, self.eyes, self.motion = fps, pad, depth, eyes, motion
+        self.profile, self.start = profile, math.ceil(span[0]*fps)
+        self.count = max(0, math.ceil(span[1]*fps)-self.start)
+        self.nt, self.pts, self.passing, labels = approach(before, clock, profile["njs"], span, fps, near, far,
+                                                           profile=profile, identify=True)
+        self.note_far = self.pts[:, 2]+.26
+        self.views = [(panel_bounds(cfg, e), box_angles(self.pts, [.26]*3, e)) for e in eyes]
+        # The HUD is NOT a reserved screen rectangle. Only foreground, depth intersection
+        # or a known draw-order override creates a review. Its margin is always zero.
+        self.marks = {k: np.zeros(self.count, dtype=bool) for k in ("note", "noteMargin", "noteBehind", "hudBehind")}
+        self.behind = dict(noteBehind=set(), hudBehind=set())
+        self.hits, self.passes = defaultdict(list), []
+        # Everything a frame's notes can meet, to skip shapes that stay clear of all of them.
+        first = np.flatnonzero(np.diff(self.nt, prepend=-1))
+        self.fields = []
+        for _, notes in self.views:
+            field = np.tile([np.inf, np.inf, -np.inf, -np.inf], (self.count+1, 1))
+            if len(first):
+                field[self.nt[first]-self.start] = np.column_stack([
+                    np.minimum.reduceat(notes[:, :2], first), np.maximum.reduceat(notes[:, 2:], first)])
+            self.fields.append(field)
+        # The same for all eyes together: one rough pass drops most of the scenery.
+        ends = np.min(eyes, axis=0), np.max(eyes, axis=0)
+        self.middle, self.spread = (ends[0]+ends[1])/2, (ends[1]-ends[0])/2
+        self.field, self.panel = (np.concatenate([np.min(v, axis=0)[:, :2], np.max(v, axis=0)[:, 2:]], axis=1)
+                                  for v in (self.fields, [hud for hud, _ in self.views]))
+        self.cues, cue = np.unique(labels, return_inverse=True)
+        order = np.lexsort((self.nt, cue))
+        self.follow = np.full(len(cue), -1)
+        next_one = (cue[order][1:] == cue[order][:-1]) & (self.nt[order][1:] == self.nt[order][:-1]+1)
+        self.follow[order[:-1][next_one]] = order[1:][next_one]
+        self.cue = cue
+
+    def note(self, key, own, t, view):
+        """Information goes into sets. Anything to look at keeps its shape, time and eye."""
+        if not len(t):
+            return
+        if key in self.marks:
+            self.marks[key][t-self.start] = True
+            if key in self.behind:
+                self.behind[key].update(np.unique(own).tolist())
+        else:
+            rows = np.unique(np.column_stack([own, t]), axis=0)
+            self.hits[key].append((rows[:, 0], rows[:, 1], np.full(len(rows), view)))
+
+    def add(self, own, t, centers, axes, overlay=False):
+        """own names the shape of each row. Rows of one shape are together and in time order."""
+        fresh = np.ones(len(own), dtype=bool)
+        fresh[1:] = ((own[1:] != own[:-1]) | (centers[1:] != centers[:-1]).any(axis=1)
+                     | (axes[1:] != axes[:-1]).any(axis=(1, 2)))
+        # A shape that stands still is worked out once. pose tells which result each row shows.
+        pose, centers, axes = np.cumsum(fresh)-1, centers[fresh], axes[fresh]
+
+        def pick(rows, *by_pose):
+            """Keep some rows and only the poses they show."""
+            nonlocal own, t, pose
+            own, t, pose = own[rows], t[rows], pose[rows]
+            used = np.zeros(len(by_pose[0]), dtype=bool)
+            used[pose] = True
+            pose = (np.cumsum(used)-1)[pose]
+            return [v[used] for v in by_pose]
+
+        def steps():
+            """Rows followed by the same shape in another pose one frame later."""
+            if not self.motion:
+                return np.array([], dtype=int)
+            return np.flatnonzero((own[1:] == own[:-1]) & (t[1:] == t[:-1]+1) & (pose[1:] != pose[:-1]))
+
+        def crossing(frame, field):
+            step = steps()
+            at = t[step]-self.start
+            return step[overlaps(both(frame[pose[step]], frame[pose[step+1]]), both(field[at], field[at+1]), 0)]
+
+        def near_any(frame):
+            """Rows that some eye may see close to a note, on a panel or crossing a cue."""
+            keep = (overlaps(frame[pose], self.field[t-self.start], self.pad)
+                    | overlaps(frame[:, None, :], self.panel, 0).any(axis=1)[pose])
+            x = crossing(frame, self.field)
+            keep[x] = keep[x+1] = True
+            return keep
+
+        size = np.abs(axes)
+        tilted = ((size > 1e-6*np.maximum(size.max(axis=(1, 2), keepdims=True), 1e-9)).sum(axis=1) > 1).any(axis=1)
+        half = size.sum(axis=2)
+        hi = centers[:, 2]+half[:, 2]
+        centers, axes, tilted, half, hi = pick((hi > EYE_GAP*2)[pose], centers, axes, tilted, half, hi)
+        lo = centers[:, 2]-half[:, 2]
+        near = np.maximum(lo, EYE_GAP)
+        solid = centers.copy()
+        solid[:, 2], half[:, 2] = (near+hi)/2, (hi-near)/2
+        frame = box_angles(solid, half+[*self.spread, 0], self.middle)
+        parts = pick(near_any(frame), frame, centers, axes, tilted, solid, half, near, lo, hi)
+        frame, centers, axes, tilted = parts[:4]
+        if tilted.any():
+            # The upright frame of a long diagonal line is mostly empty.
+            frame[tilted] = tilted_angles(centers[tilted], axes[tilted], self.middle, self.spread)
+            parts = pick(near_any(frame), *parts)
+        frame, centers, axes, tilted, solid, half, near, lo, hi = parts
+        if not len(t):
+            return
+        for view, (hud, notes) in enumerate(self.views):
+            eye, field = self.eyes[view], self.fields[view]
+            obj = box_angles(solid, half, eye)
+            if tilted.any():
+                obj[tilted] = tilted_angles(centers[tilted], axes[tilted], eye)
+            close = np.flatnonzero(overlaps(obj[pose], field[t-self.start], self.pad))
+            i, j = pair_indices(t[close], self.nt)
+            i = close[i]
+            take = overlaps(obj[pose[i]], notes[j], self.pad)
+            i, j = i[take], j[take]
+            self.note("noteMargin", own[i], t[i], view)
+            take = overlaps(obj[pose[i]], notes[j], 0)
+            i, j = i[take], j[take]
+            self.note("note", own[i], t[i], view)
+            p = pose[i]
+            masks = note_masks(np.ones(len(i), dtype=bool), lo[p], self.note_far[j], overlay=overlay)
+            if not overlay:
+                split_contact(masks, "noteOcclusion", "noteBehind", solid[p], half[p], eye, notes[j], self.note_far[j])
+            for key in ("noteOcclusion", "noteOverlay"):
+                if key in masks:
+                    k = np.flatnonzero(masks[key] & tilted[p])
+                    far = np.inf if overlay else self.note_far[j[k]]
+                    k = k[~reaches(centers[p[k]], axes[p[k]], eye, notes[j[k]], far)]
+                    masks[key][k] = False
+                    if not overlay and len(k):
+                        masks["noteBehind"][k] = reaches(centers[p[k]], axes[p[k]], eye, notes[j[k]], np.inf)
+            for key, mask in masks.items():
+                self.note(key, own[i[mask]], t[i[mask]], view)
+                if key == "noteOcclusion":
+                    early = mask & (self.pts[j, 2] > self.profile["jumpStartM"])
+                    self.note("preJumpOcclusion", own[i[early]], t[i[early]], view)
+            self.panels(own, t, pose, centers, axes, solid, half, near, hi, tilted, obj, hud, view, overlay)
+            x = crossing(obj, field)
+            if len(x):
+                self.sweep(x, own, t, pose, centers, axes, solid, half, lo, tilted, obj, notes, view, overlay)
+
+    def panels(self, own, t, pose, centers, axes, solid, half, lo, hi, tilted, obj, hud, view, overlay):
+        eye, back = self.eyes[view], self.depth+.0065
+        k = np.flatnonzero(overlaps(obj[:, None, :], hud, 0).any(axis=1))
+        if not len(k):
+            return
+        masks = hud_masks(np.ones(len(k), dtype=bool), lo[k], hi[k], self.depth, overlay=overlay)
+        split_contact(masks, "hudPlane", "hudBehind", solid[k], half[k], eye, hud[None], back)
+        for key, mask in masks.items():
+            if key != "hudBehind":
+                turned = np.flatnonzero(mask & tilted[k])
+                far = np.inf if overlay else back
+                mask[turned] = np.any([reaches(centers[k[turned]], axes[k[turned]], eye,
+                                               np.tile(panel, (len(turned), 1)), far) for panel in hud], axis=0)
+            hit = np.zeros(len(lo), dtype=bool)
+            hit[k[mask]] = True
+            self.note(key, own[hit[pose]], t[hit[pose]], view)
+
+    def sweep(self, x, own, t, pose, centers, axes, solid, half, lo, tilted, obj, notes, view, overlay):
+        """Edges that cross a cue between rows x and x+1, unless they pass behind it."""
+        x = x[(np.abs(obj[pose[x+1]]-obj[pose[x]])[:, [0, 2]] > 1e-8).any(axis=1)]
+        i, p = pair_indices(t[x], self.nt)
+        x, q = x[i], self.follow[p]
+        u, v = pose[x], pose[x+1]
+        gap = np.column_stack([lo[u]-self.note_far[p], lo[v]-self.note_far[q]])
+        take = (q >= 0) & (overlay | (gap.min(axis=1) <= 0))
+        take[take] = overlaps(both(obj[u[take]], obj[v[take]]), both(notes[p[take]], notes[q[take]]), 0)
+        x, p, q, u, v, gap = (w[take] for w in (x, p, q, u, v, gap))
+        if not len(x):
+            return
+        for k, hit, start, end in edge_intervals(obj[u], obj[v], notes[p], notes[q]):
+            x1, a, b, c, d, g = x[hit], u[hit], v[hit], p[hit], q[hit], gap[hit]
+            if not overlay:
+                # Judge the depth where the edge is on the note, using only the part in front of its back face.
+                f = ((start+end)/2)[:, None]
+                def then(m, n):
+                    return m+(n-m)*(f if m.ndim == 2 else f[:, 0] if m.ndim == 1 else f[..., None])
+                far, note = then(self.note_far[c], self.note_far[d]), then(notes[c], notes[d])
+                keep = np.minimum(g[:, 0]+(g[:, 1]-g[:, 0])*start, g[:, 0]+(g[:, 1]-g[:, 0])*end) <= 0
+                lean = tilted[a] | tilted[b]
+                for group, test, first, second in ((keep & ~lean, front_overlap, solid, half),
+                                                   (keep & lean, None, centers, axes)):
+                    n = np.flatnonzero(group)
+                    if len(n):
+                        m, r = then(first[a], first[b])[n], then(second[a], second[b])[n]
+                        eye = self.eyes[view]
+                        keep[n] = (front_overlap(m, r, eye, note[n], far[n]) if test else
+                                   reaches(m, r, eye, note[n], far[n]))
+                x1, a, b, c, d, start, end = (w[keep] for w in (x1, a, b, c, d, start, end))
+            if len(a):
+                early = np.minimum(self.pts[c, 2], self.pts[d, 2]) > self.profile["jumpStartM"]
+                self.passes.append((own[x1], self.cue[c], np.full(len(a), k), (t[x1]+start)/self.fps, (t[x1]+end)/self.fps,
+                                    np.full(len(a), view), np.abs(obj[b, k]-obj[a, k])*self.fps,
+                                    np.full(len(a), overlay), early))
+
+    def frames(self):
+        seen = {k: np.unique(np.concatenate([r[1] for r in rows])).size for k, rows in self.hits.items()}
+        return seen | {k: int(v.sum()) for k, v in self.marks.items()}
+
+    def findings(self, name):
+        """One entry per shape or track, with the first eye that saw each kind of overlap."""
+        found = defaultdict(dict)
+        for key, rows in self.hits.items():
+            own, t, view = fold(rows, 0, 1, 2)
+            for a, b in zip(*runs(own)):
+                found[name[own[a]]][key] = dict(
+                    frames=np.unique(t[a:b]).size, first=round(float(t[a])/self.fps, 5),
+                    last=round(float(t[b-1])/self.fps, 5), eye=self.eyes[view[a]])
+        return [dict(track=tag, intersections=v) for tag, v in found.items()]
+
+    def edge_passes(self, name):
+        """One row per sweep of an edge across a cue. The eyes see it a moment apart."""
+        if not self.passes:
+            return []
+        own, cue, k, start, end, view, speed, over, early = fold(self.passes, 0, 1, 2, 3, 4, 5)
+        group = np.cumsum(np.concatenate([[0], (own[1:] != own[:-1]) | (cue[1:] != cue[:-1]) | (k[1:] != k[:-1])]))
+        # The latest end so far within each group. Times stay far below the step between groups.
+        reached = np.maximum.accumulate(end+group*1e5)-group*1e5
+        first = np.flatnonzero(np.concatenate([[True], (group[1:] != group[:-1]) | (start[1:] > reached[:-1]+2/self.fps)]))
+        rows = [dict(track=name[own[a]], cue=str(self.cues[cue[a]]), eye=self.eyes[view[a]],
+                     edge="left" if k[a] == 0 else "right", start=float(start[a]), end=float(e), peakDegPerSec=float(v),
+                     depth="overlay" if over[a] else "possible_obstruction", preJump=bool(z))
+                for a, e, v, z in zip(first, np.maximum.reduceat(end, first), np.maximum.reduceat(speed, first),
+                                      np.logical_and.reduceat(early, first))]
+        return sorted(rows, key=lambda r: (r["preJump"], r["start"], r["track"], r["cue"]))
+
+
+def before_jump(hits):
+    """Does a shape only cover notes that have not started their jump? Distant backdrops usually do."""
+    early = hits.get("preJumpOcclusion", {}).get("frames")
+    return set(hits) == {"noteOcclusion", "preJumpOcclusion"} and hits["noteOcclusion"]["frames"] == early
+
+
+def both(a, b):
+    """The frame around two frames."""
+    return np.concatenate([np.minimum(a[:, :2], b[:, :2]), np.maximum(a[:, 2:], b[:, 2:])], axis=1)
+
+
+def note_chart(chart):
+    """The chart without notes that move on their own, and how many those are."""
+    kept = {k: [q for q in chart.get(k, ()) if not set(q.get("customData") or ())-STILL] for k in NOTES}
+    left = sum(len(chart.get(k, ())) for k in NOTES)-sum(map(len, kept.values()))
+    return dict(chart, **{k: [{a: b for a, b in q.items() if a != "customData"} for q in v]
+                          for k, v in kept.items()}), left
+
+
 def measure(before, after, original, info, name, span, *, proof=None, bundle=None, fps=60,
             near=2.7, far=None, pad=None, cfg=None, prefix="", hud_depth=None, overlays=(), motion=False,
             player_offset=0., jump_distance=None, height_offset=0., camera_clip=None):
-    prefabs = None
-    if proof is None:
-        before, original, _ = without_bundle(before, original)
-        after, info, prefabs = without_bundle(after, info)
-    if prefabs:
-        new = additions(before, after)["customData"]
-        if not new.get("fakeObstacles") and all(hides(e) for e in new.get("environment", ())):
-            raise NotJudged("Every shape of this stage is inside the Vivify bundle, which this tool cannot read. "
-                            "Compare rendered frames with the notes instead and report what was not seen")
-    audit_result = audit(before, after, original, info, name, proof, bundle)
+    same_play(before, after, original, info, name)
+    if proof is not None:
+        audit(before, after, original, info, name, proof, bundle)
     mode, diff = binding(info, name)
+    if before.get("njsEvents") or before.get("rotationEvents") or info.get("_shuffle"):
+        raise NotJudged("Changing NJS, lane rotation or shuffle moves the notes in ways this tool does not follow")
     profile = map_jump(info, diff, before, player_offset=player_offset,
                        jump_distance=jump_distance, height_offset=height_offset)
     njs = profile["njs"]
-    require(not before.get("customData",{}).get("customEvents"),
-            "Review existing custom event transforms before projecting")
     cfg = cfg or read(PRESET)
     if hud_depth is not None:
         cfg = dict(cfg, fallback_hud_depth_m=clean(hud_depth))
@@ -411,149 +603,142 @@ def measure(before, after, original, info, name, span, *, proof=None, bundle=Non
         far = profile["approachStartM"]
     require(0 < pad < 30 and .1 < clean(near) < clean(far) and isinstance(fps,int) and 1 <= fps <= 240,
             "Check margins, approach depth and sample frequency")
-    clock = Clock(info["_beatsPerMinute"], before.get("bpmEvents", ()))
-    eyes = [(0,y), (-.032,y-.05), (.032,y-.05), (-.032,y+.05), (.032,y+.05)]
-    nt, pts, n, *extra_data = approach(before, clock, njs, span, fps, near, far,
-                                     profile=profile, identify=motion)
-    sweeps = []
-    half_note = [.26,.26,.26]
-    views = [(panel_bounds(cfg, e), box_angles(pts, half_note,e)) for e in eyes]
-    # The HUD is NOT a reserved screen rectangle. Only foreground, depth intersection
-    # or a known draw-order override creates a review. Its margin is always zero.
-    types = ("note","noteMargin","noteBehind","noteOverlay","noteUnknown","noteOcclusion",
-             "preJumpOcclusion","hudBehind","hudFront","hudPlane","hudOverlay")
-    note_far = pts[:,2] + half_note[2]
-    behind_notes = set()
-    rear_tracks = set()
-    matched_overlays = set()
-    totals = {k:set() for k in types}
-    problems = []
-    seen = set()
-    missing = []
-    tracks, sampled = 0, 0
-    depth_min, depth_max = math.inf, -math.inf
-    clipped = []
     if camera_clip is not None:
         camera_clip = vec(camera_clip, 2)
         clip_masks([], [], camera_clip)
-    for row in animations(additions(before, after)["customData"]):
-        tag = row[0]
+    clock = Clock(info["_beatsPerMinute"], before.get("bpmEvents", ()))
+    eyes = [(0,y), (-.032,y-.05), (.032,y-.05), (-.032,y+.05), (.032,y+.05)]
+    notes, moving = note_chart(before)
+    sight = Sight(notes, clock, profile, span, fps, near, far, pad, cfg, depth, eyes, motion)
+    grid = np.arange(sight.start, sight.start+sight.count, dtype=np.int64)
+    scene = Scene(after, clock, profile, info["_beatsPerMinute"],
+                  diff.get("_noteJumpStartBeatOffset", 0)+player_offset, span, grid/fps)
+    if moving:
+        scene.miss("Notes with their own motion", "Custom note movement is not followed", "notes")
+    require(scene.shapes or scene.missed or before != after, "Both charts show the same thing. Point the second path at the finished chart")
+
+    tags, number, missing, sampled, clipped = [], {}, set(), set(), defaultdict(dict)
+    matched_overlays, seen = set(), np.zeros(sight.count, dtype=bool)
+    bounds, batch, held = [math.inf, -math.inf], defaultdict(list), [0, 0]
+
+    def send(overlay):
+        rows, held[overlay] = batch.pop(overlay, None), 0
+        if rows:
+            sight.add(*(np.concatenate(c) for c in zip(*rows)), overlay=overlay)
+
+    def visible(shape, times, at=None):
+        use, centers, axes = shape.pose(times, at)
+        require(np.isfinite(centers).all() and np.isfinite(axes).all(), "Non-finite coordinates")
+        shown = np.abs(axes[:, :2]).sum(axis=2).max(axis=1) > .004
+        return use[shown], centers[shown], axes[shown]
+
+    index, read_shapes = np.arange(sight.count), 0
+    for shape in scene.shapes:
+        tag = shape.name
         if not tag.startswith(prefix):
             continue
-        samples = boxes(row, clock, span, fps)
-        if samples is None:
+        try:
+            use, centers, axes = visible(shape, scene.t, index)
+            if not len(use):
+                # Nothing on any frame. A key inside the interval may still flash between two of them.
+                keys = np.unique([x for x in shape.instants(span) if span[0] <= x < span[1]])
+                if len(keys) and len(visible(shape, keys)[0]):
+                    missing.add(tag)
+        except (ArithmeticError, IndexError, KeyError, TypeError, ValueError) as err:
+            scene.miss("Shapes", str(err) if isinstance(err, Unread) else f"Unexpected data, {plain(err)}", tag)
             continue
-        tracks += 1
-        t, centers, radii = samples
-        if not len(t):
-            missing.append(tag)
+        read_shapes += 1
+        if not len(use):
             continue
-        sampled += 1
-        seen.update(t.tolist())
-        i,j = pair_indices(t, nt)
-        if motion:
-            steps = motion_steps(t, i, j, extra_data[0])
-        problems_for_track = defaultdict(set)
-        first = {}
-        def record(key, frames, view):
-            if not len(frames):
-                return
-            if key in ("hudBehind", "note", "noteMargin", "noteBehind"):
-                totals[key].update(frames.tolist())
-                if key == "hudBehind":
-                    rear_tracks.add(tag)
-                elif key == "noteBehind":
-                    behind_notes.add(tag)
-                return
-            problems_for_track[key].update(frames.tolist())
-            hit = int(frames[0])
-            if key not in first or hit < first[key][0]:
-                first[key] = (hit,view)
-        overlay = {x for x in overlays if tag.startswith(x)}
-        matched_overlays.update(overlay)
-        lo, hi = centers[:,2]-radii[:,2], centers[:,2]+radii[:,2]
-        depth_min = min(depth_min, float(lo.min()))
-        depth_max = max(depth_max, float(hi.max()))
+        if tag not in number:
+            number[tag] = len(tags)
+            tags.append(tag)
+        sampled.add(tag)
+        seen[use] = True
+        reach = np.abs(axes[:, 2]).sum(axis=1)
+        lo, hi = centers[:, 2]-reach, centers[:, 2]+reach
+        bounds = [min(bounds[0], float(lo.min())), max(bounds[1], float(hi.max()))]
         if camera_clip is not None:
-            events = {}
             for kind, mask in clip_masks(lo, hi, camera_clip).items():
-                frames = t[mask]
-                if frames.size:
-                    events[kind] = dict(frames=int(frames.size), first=round(float(frames[0])/fps, 5),
-                                        last=round(float(frames[-1])/fps, 5))
-            if events:
-                clipped.append(dict(track=tag, events=events))
-        for idx, (hud, notes) in enumerate(views):
-            obj = box_angles(centers, radii, eyes[idx])
-            if motion:
-                sweeps.extend(dict(track=tag, **r) for r in
-                              edge_passes(steps, t, obj, notes, extra_data[0], fps, eyes[idx],
-                                          near=lo, note_far=note_far, overlay=bool(overlay)))
-            if len(i):
-                contact = overlaps(obj[i], notes[j], 0)
-                record("note", t[i[contact]], idx)
-                record("noteMargin", t[i[overlaps(obj[i], notes[j], pad)]], idx)
-                masks = note_masks(contact, lo[i], note_far[j], overlay=bool(overlay))
-                if not overlay and masks["noteOcclusion"].any():
-                    split_contact(masks, "noteOcclusion", "noteBehind", centers[i], radii[i],
-                                  eyes[idx], notes[j], note_far[j])
-                for key, hits in masks.items():
-                    record(key, t[i[hits]], idx)
-                    if key == "noteOcclusion":
-                        record("preJumpOcclusion", t[i[hits & (pts[j,2] > profile["jumpStartM"])]], idx)
-            mask = overlaps(obj[:,None,:], hud, 0).any(axis=1)
-            if not mask.any():
-                continue
-            masks = hud_masks(mask, lo, hi, depth, overlay=bool(overlay))
-            split_contact(masks, "hudPlane", "hudBehind", centers, radii, eyes[idx],
-                          hud[None], depth+.0065)
-            for key, hits in masks.items():
-                record(key, t[hits], idx)
-        if problems_for_track:
-            counts = {}
-            for key, frames in problems_for_track.items():
-                totals[key].update(frames)
-                counts[key] = dict(frames=len(frames), first=round(first[key][0]/fps,5),
-                                   last=round(max(frames)/fps,5), eye=eyes[first[key][1]])
-            problems.append(dict(track=tag, intersections=counts))
-    require(tracks > 0, "No added geometry or ribbon in this interval and track prefix")
+                clipped[tag].setdefault(kind, set()).update(grid[use[mask]].tolist())
+        on_top = {x for x in overlays if tag.startswith(x)}
+        matched_overlays.update(on_top)
+        overlay = bool(on_top)
+        batch[overlay].append((np.full(len(use), number[tag]), grid[use], centers, axes))
+        held[overlay] += len(use)
+        if held[overlay] > 40000:
+            send(overlay)
+    send(False)
+    send(True)
+
+    missing -= sampled
+    unread = scene.unread(prefix)
+    if unread and not sampled and not missing:
+        raise NotJudged("No shape in this interval could be read. "
+                        + ". ".join(f"{r['what']} ×{r['count']}: {r['why']}" for r in unread)
+                        + ". This is not a pass. Look at pictures of the stage with its notes and report what was not seen")
+    require(sampled or missing or not prefix, "No shape with this prefix in this interval")
     require(set(overlays)==matched_overlays, "An overlay prefix did not match a visible track")
-    problems.sort(key=lambda r:(not bool(set(r["intersections"])&{"noteOcclusion","noteOverlay","hudFront","hudPlane","hudOverlay"}),
-                  min(x["first"] for x in r["intersections"].values()), r["track"]))
-    result = dict(chart=name, mode=mode, difficulty=diff["_difficulty"], layer=audit_result["layer"],
+    clipped = [dict(track=tag, events={kind: dict(frames=len(f), first=round(min(f)/fps, 5), last=round(max(f)/fps, 5))
+                                       for kind, f in kinds.items() if f}) for tag, kinds in clipped.items() if any(kinds.values())]
+    types = ("note","noteMargin","noteBehind","noteOverlay","noteUnknown","noteOcclusion",
+             "preJumpOcclusion","hudBehind","hudFront","hudPlane","hudOverlay")
+    totals = dict.fromkeys(types, 0) | sight.frames()
+    problems = sight.findings(tags)
+    problems.sort(key=lambda r: (before_jump(r["intersections"]),
+                                 min(x["first"] for x in r["intersections"].values()), r["track"]))
+    result = dict(chart=name, mode=mode, difficulty=diff["_difficulty"],
+                judged="part" if unread else "all", unread=unread,
                 seconds=span, fps=fps, eyes=eyes, padDegrees=pad, depthsM=[near,far], njs=njs,
                 presetHudDegrees=cfg["fallback_hud_deg"], hudDepthM=depth, hudDepthSource="argument" if hud_depth is not None else "preset",
-                hudPadding=0, hudBehindTracks=len(rear_tracks), noteBehindTracks=len(behind_notes),
+                hudPadding=0, hudBehindTracks=len(sight.behind["hudBehind"]), noteBehindTracks=len(sight.behind["noteBehind"]),
                 overlayPrefixes=sorted(matched_overlays),
-                prefix=prefix, activeTracks=tracks, sampledTracks=sampled, visibleFrames=len(seen),
-                approachPoints=n, jump=profile, croppedApproach=far < profile["approachStartM"],
+                prefix=prefix, shapesRead=read_shapes, activeTracks=len(sampled | missing), sampledTracks=len(sampled),
+                visibleFrames=int(seen.sum()),
+                approachPoints=sight.passing, jump=profile, croppedApproach=far < profile["approachStartM"],
                 wallsOutsideModel=len(before.get("obstacles",[])),
-                prefabsOutsideModel=audit_result["prefabs"] if prefabs is None else prefabs, missingSamples=missing,
-                frames={k:len(v) for k,v in totals.items()}, findings=problems,
-                needsReview=bool(problems or missing), noteCheck="sampled" if n else "no approach samples",
+                prefabsOutsideModel=sum(m[0] == "Vivify objects" for m in scene.missed), missingSamples=sorted(missing),
+                frames=totals, findings=problems,
+                needsReview=bool(problems or missing), noteCheck="sampled" if sight.passing else "no approach samples",
                 scope="Per-frame union across five viewpoints. Only notes have a margin, including direct overlap. "
                       "note, noteMargin, noteBehind and hudBehind are informational. Check actual depth tests and draw order. "
                       "For normal depth tests, clip scenery at each note or panel back face before flagging obstruction. Ranges can be discontinuous. "
                       "Motion starts before the jump. Modeled depth is not measured visibility. "
                       "noteOcclusion and its preJumpOcclusion subset compare depth, not opacity. "
-                      "Uses boxes for incoming notes, bombs and slider endpoints. Frames skip geometry below "
+                      "Uses boxes for incoming notes, bombs and slider endpoints. Spheres and other round shapes count as their boxes, "
+                      "light tubes as always lit. Frames skip geometry below "
                       "0.008 m width and height and walls at dissolve <=0.03. "
+                      "Everything listed in unread is unverified. "
                       "Excludes moving camera, player cuts, arc bodies, avoidance walls, flip lift, existing effects, "
                       "Vivify contents, lights, bloom and text contrast. Verify both eyes in the intended runtime.")
-    result["cameraDepth"] = dict(boundsM=[depth_min, depth_max] if sampled else None,
+    result["cameraDepth"] = dict(boundsM=bounds if sampled else None,
                                  clipM=camera_clip, findings=clipped,
                                  checked=bool(camera_clip is not None and sampled))
     result["needsReview"] |= bool(clipped)
     result["scope"] += (" Camera planes apply to sampled stage bounds along the forward axis."
                         " Review shader overrides, omitted objects and runtime camera changes separately.")
     if motion:
-        result["edgePasses"] = sorted(sweeps, key=lambda r: (r["start"], r["track"], r["cue"]))
-        result["needsReview"] |= any(event["depth"] != "behind" for event in sweeps)
+        result["edgePasses"] = sight.edge_passes(tags)
+        result["needsReview"] |= bool(result["edgePasses"])
         result["scope"] += (" edgePasses interpolates moving left/right bounds between consecutive "
-                            "visible samples of the same cue and track per view. No padding or HUD test. "
-                            "Crossings with depth=behind are informational. Review other crossings for occlusion. "
+                            "visible samples of the same cue and track. One row joins all five viewpoints. No padding or HUD test. "
+                            "Crossings behind a cue are left out. "
                             "Check turns, hidden samples and first/last visibility separately.")
     return result
+
+
+def brief(result, rows=15):
+    """Cut long lists to the first row of each track and count the rest in notShown."""
+    out, left = dict(result), {}
+    for key in ("findings", "edgePasses", "missingSamples"):
+        found = result.get(key, ())
+        if len(found) > rows:
+            first = {}
+            for r in found:
+                first.setdefault(r if isinstance(r, str) else r["track"], r)
+            out[key] = list(first.values())[:rows]
+            left[key] = len(found)-len(out[key])
+    return out | dict(notShown=left) if left else out
 
 
 def check(old, new, span, proof=None, **opts):
@@ -587,21 +772,31 @@ def main():
     p.add_argument("--prefix", default="", help="Only check track names with this exact prefix")
     p.add_argument("--motion", action="store_true", help="Also trace lateral edges across incoming cues between samples")
     p.add_argument("--strict", action="store_true", help="Exit 1 for possible obstruction, camera clipping or missing samples. Rear overlaps are informational.")
+    p.add_argument("--all", action="store_true", help="Print every row. By default a long list keeps one row for each of its first 15 tracks and notShown counts the rest.")
     a = p.parse_args()
     try:
         out = check(a.before, a.after, a.span, a.proof, fps=a.fps, pad=a.pad, near=a.near, far=a.far,
                     cfg=read(a.preset), prefix=a.prefix, hud_depth=a.hud_depth, overlays=a.over_hud, motion=a.motion,
                     player_offset=a.player_offset, jump_distance=a.jump_distance, height_offset=a.height_offset,
                     camera_clip=a.camera_clip)
-        print(json.dumps(out, ensure_ascii=False, indent=2, allow_nan=False))
+        shown = out if a.all else brief(out)
+        print(json.dumps(shown, ensure_ascii=False, indent=2, allow_nan=False))
+        if "notShown" in shown:
+            print("stage sight cut long lists. See notShown, and add --all for every row", file=sys.stderr)
+        if out["unread"]:
+            print("stage sight judged only a part. Not checked:", ". ".join(
+                f"{r['what']} ×{r['count']}: {r['why']}" for r in out["unread"]), file=sys.stderr)
         return int(a.strict and out["needsReview"])
     except NotJudged as err:
         print("stage sight not judged:", err, file=sys.stderr)
         return 3
     except (ValueError, IndexError, KeyError, TypeError, AttributeError, OSError, OverflowError) as err:
-        print("stage sight failed:", err, file=sys.stderr)
+        print("stage sight failed:", plain(err), file=sys.stderr)
         return 2
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
     sys.exit(main())

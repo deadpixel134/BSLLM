@@ -4,10 +4,12 @@ import json
 import math
 import re
 from pathlib import Path
+import sys
 from types import SimpleNamespace
 
 import stage_layout as sl
 import stage_focus as sf
+from stage_cues import Clock
 from vivify_review import evidence as stage_evidence
 
 
@@ -322,7 +324,7 @@ def options(cue, side, span, settings, windows, placed, data):
 
 def plan(scene):
     data = sl.preset()
-    require(set(scene) <= {"settings", "windows", "cues", "prefix", "origin_m"}, "Unknown scene field")
+    require(set(scene) <= {"settings", "windows", "cues", "prefix", "origin_m", "bpm"}, "Unknown scene field")
     settings = scene.get("settings", {})
     require(set(settings) <= {"eye","pad","lane","view","flat_view","hud","hud_depth","spawn_depth"},
             "Unknown view setting")
@@ -437,6 +439,10 @@ def merge_v3(chart, scene, report):
             "Use a unique prefix for the new scene")
     origin = scene.get("origin_m", [0, 0, 0])
     require(len(origin) == 3 and all(map(math.isfinite, origin)), "Invalid origin_m")
+    changes = chart.get("bpmEvents") or []
+    require("bpm" in scene or not changes or changes[0]["b"] == 0,
+            "This chart changes tempo. Keep Info.dat beside it or add the song BPM to the scene as bpm")
+    clock = Clock(scene.get("bpm", 60), changes)
     custom = chart.setdefault("customData", {})
     events = custom.setdefault("customEvents", [])
     prefabs = geometry = 0
@@ -455,7 +461,10 @@ def merge_v3(chart, scene, report):
             custom.setdefault("materials", {})[material] = dict(shader="Glowing", color=[*rgb, 0])
         x, y, z = [v+shift for v, shift in zip(p["plane_center_m"], origin)]
         end = p["end_depth_m"] + origin[2]
-        u = (peak-a)/(b-a)
+        # Prefabs come and go on map beats. An animation keeps the tempo of its first beat.
+        first = clock.start(a)
+        duration = clock.length(first, b)
+        u = clock.length(first, peak)/duration
         if p["shape"] == "ray":
             tag = prefix + p["key"] + ".0"
             start, finish = [[v+off for v,off in zip(pt,origin)] for pt in p["endpoints_m"]]
@@ -464,7 +473,7 @@ def merge_v3(chart, scene, report):
                 geometry=dict(type="Cube", material=material, collision=False),
                 track=tag, position=start, scale=[0,0,0], rotation=ray["rotation"]))
             # Identical easing for position and length keeps the inner endpoint pinned.
-            added.append(dict(b=a, t="AnimateTrack", d=dict(track=tag, duration=b-a,
+            added.append(dict(b=first, t="AnimateTrack", d=dict(track=tag, duration=duration,
                 position=[[*start,0],[*ray["position"],u,"easeOutCubic"],[*start,1,"easeInCubic"]],
                 scale=[[0,0,0,0],[*ray["scale"],u,"easeOutCubic"],[0,0,0,1,"easeInCubic"]])))
             geometry += 1
@@ -491,13 +500,13 @@ def merge_v3(chart, scene, report):
                            track=tag, position=point, scale=[0, 0, 0])
                 custom.setdefault("environment", []).append(obj)
                 geometry += 1
-            animation = dict(track=tag, duration=b-a,
+            animation = dict(track=tag, duration=duration,
                              scale=[[0, 0, 0, 0], [*size, u, "easeOutCubic"], [0, 0, 0, 1, "easeInCubic"]])
             if "path_m" in p:
                 animation["position"] = [[*point, 0], [*finish, 1, "easeLinear"]]
             elif p["shape"] == "streak":
                 animation["position"] = [[*point, 0], [*point[:2], round(end+length/2, 4), 1]]
-            added.append(dict(b=a, t="AnimateTrack", d=animation))
+            added.append(dict(b=first, t="AnimateTrack", d=animation))
             if prefab:
                 added.append(dict(b=b, t="DestroyObject", d=dict(id=tag)))
     require(added, "Guide-only scenes have no geometry to export")
@@ -526,7 +535,11 @@ def main():
         scene = read(args.scene)
         report = plan(scene)
         if args.out and not report["rejected"]:
-            chart = read(args.chart)
+            chart, beside = read(args.chart), args.chart.with_name("Info.dat")
+            if "bpm" not in scene and beside.is_file():
+                info = read(beside)
+                bpm = info.get("_beatsPerMinute") or (info.get("audio") or {}).get("bpm")
+                scene.update(dict(bpm=bpm) if bpm else {})
             report["added_geometry"] = merge_v3(chart, scene, report)
             encoded = json.dumps(chart, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
             with args.out.open("x", encoding="utf-8") as f:
@@ -539,4 +552,7 @@ def main():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
     main()

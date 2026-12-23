@@ -5,6 +5,7 @@ Reads numbers only. Does not rate, edit, or install a map.
 import argparse
 import json
 from fractions import Fraction
+import sys
 
 
 def compare(low, high, first, last):
@@ -148,4 +149,7 @@ def main():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
     main()

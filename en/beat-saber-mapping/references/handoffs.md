@@ -16,6 +16,7 @@ For a combined chart and stage build or redesign, even from one link, use a lead
 - For a Windows Vivify bundle in v2 Info, reopen `bundleWindows2021.vivify` in Unity with its real CRC. Hand off the bundle and a private `bundle-check.json` with the bundle’s `sha256`, the integer Unity `crc`, the list of paths read back as `entries` and the project’s [color space](stage-tools.md#build-a-vivify-bundle-in-linear-color) as `colorSpace`. Keep the report outside the ZIP. The merge checks the first three and direct `assets/…` references in each chart. Check properties, stereo shaders and game behaviour separately.
 - The **chart worker** builds and checks each rhythm, swing and playable arc. Listen through long stationary runs and near-identical attack times across variants. Keep repetitions that fit the music and swing. Avoid blanket rules such as rejecting every fourth same-cell hit or penalizing a phrase solely because another song uses it.
 - The **stage worker** owns [scene decisions](stage-review.md), original motion, lettering, lighting and assets. Preserve gameplay and viewpoint. Reuse or mirror a prop when the chorus or call and response supports it. Include [camera and crop data](stage-readability.md#align-a-cropped-render-before-combining-layers) with separate stage renders. Use separate output directories. Neither worker delegates further.
+- **Show a new stage once at its first build (recommended).** The stage worker puts about six different passages, at vertical fields of view of 60° and 100°, on one sheet for the lead. For vocal songs add one or two moving lines as consecutive frames from entrance to exit. The lead answers whether it is overdone and looks for people, broken spots, rings and lights in front and the place and motion of the lyrics. The worker does not stop to wait but continues with work that does not depend on the composition. Skip this for small edits. When working alone, look at the sheet yourself.
 - Analyze in parallel and finish the relevant review before building. Share tools and source material while keeping each song's phrase design independent. Share timestamps and evidence once. Neither the lead nor either worker should produce reporting files unless the user requests them. Only the lead merges, [checks key passages once](quality.md) on the combined build, checks geometry in each variant, [checks the ZIP](checks.md) and installs when authorized.
 
 Use only relevant roles for limited edits, analysis, volume or single-discipline work. If capacity is limited, run the workers sequentially. Disclose unavailable delegation. If the user requires distinct agents leave the unavailable role pending. Otherwise follow the section below.
@@ -50,11 +51,15 @@ The lead does this in a new folder for each difficulty, from the `ready` files o
 1. **Difficulty file** — Add the stage's `basicBeatmapEvents` and `customData` to a copy of the chart. Join lists and sort them by beat. Merge `materials`. `Stage.merge(chart)` does this if you received the stage code. Keep notes, walls and BPM events from the chart.
 2. **Info.dat** — Write the chosen environment, cover, filenames, labels, NJS and jump offset. Declare the mods each difficulty uses. **Noodle Extensions and Vivify belong in `_requirements`. Chroma belongs in `_requirements` or `_suggestions`. Undeclared mods stay off in game.** Use the registered audio and its `_songTimeOffset`.
 3. **ZIP** — Put Info.dat, difficulties, audio, cover and any bundle at the root. Check first that `colorSpace` in `bundle-check.json` is `Linear`. Name the ZIP as in `stage-sources.json` and place it in `DIR`. Keep chart-only ZIPs in a separate folder.
-4. **Check** — Run the commands below, [review the result](quality.md), then finish with `--inspect` and `--final`. Return failures to the worker responsible and merge again. Split the visibility check into spans under 180 seconds per difficulty, with Info.dat in both folders. The one beside the chart is a copy of the merged Info.dat without the mod declarations and bundle entry. A different environment or NJS stops the comparison. Look at the times in `findings`. Leave meshes, shaders and video the tool cannot read as unverified. Exit code 3 means every shape is inside the Vivify bundle and nothing was judged. Do not record it as a pass. Lay the notes over rendered frames and look.
+4. **Check** — If the stage worker left `--inspect` in `--next`, run it first, right after merging. Then run the commands below, [review the result](quality.md), then finish with `--inspect` and `--final`. Return failures to the worker responsible and merge again. With a stage, also check whether it covers notes.
+   - **Shapes and walls: `stage_sight.py`** — Split it into spans under 180 seconds per difficulty, with Info.dat in both folders. The one beside the chart is a copy of the merged Info.dat without the mod declarations and bundle entry. A different environment or NJS stops the comparison. Look at the times in `findings`. If `judged` is `part`, nothing listed in `unread` was looked at, and exit code 3 means no shape could be read. Neither is a pass.
+   - **Vivify bundles: [`stage_backdrop.py`](stage-focus.md#fix-empty-background-or-built-in-lights-only-under-these-conditions)** — One run on the merged map folder looks at every difficulty that shares the stage and lists notes the scenery covers by more than half as `covered notes`. A stage made only of bundles, without shapes or walls, needs just this one. It also draws [pictures with the notes in the scene](stage-focus.md#see-notes-and-captions-in-pictures).
+   - Neither sees video, screen effects, animators or bloom. Report their kind and times as unverified, with whatever else the output lists.
 
 ~~~sh
 python -B -X utf8 scripts/map_loudness.py DIR/01.zip --check
 python -B -X utf8 scripts/stage_sight.py chart/ExpertPlusStandard.dat merged/ExpertPlusStandard.dat --span 0 170 --near 0.65 --motion
+python -B -X utf8 scripts/stage_backdrop.py merged --out "NEW_FOLDER"
 ~~~
 
 ## Share evidence and limit output
@@ -67,7 +72,7 @@ python -B -X utf8 scripts/stage_sight.py chart/ExpertPlusStandard.dat merged/Exp
 
 ## Save progress and recover
 
-After [initialization](stage-review.md) record each song with [mapping_progress.py](../scripts/mapping_progress.py). Use its original ID, paths relative to the working directory and one writer per role.
+After [initialization](stage-review.md) record each song with [mapping_progress.py](../scripts/mapping_progress.py). Use its original ID, paths from the current folder or, when nothing is there, from `DIR`, and one writer per role.
 
 ~~~sh
 python -B scripts/mapping_progress.py DIR --song 7 --save brief --state ready --file DIR/brief.json --next "Assign chart and stage"
@@ -76,7 +81,7 @@ python -B scripts/mapping_progress.py DIR --song 7 --save stage --state ready --
 python -B scripts/mapping_progress.py DIR --song 7
 ~~~
 
-- Register the recording before saving `brief`. In `brief.json` keep what the user asked for and forbade in their own words, plus difficulties, agreed directions, beat anchors and tempo changes. When editing a map or adding a difficulty, include the original map ZIP with `--file`. If the brief changes, save it again with `--reopen` and have both workers save again.
+- Register the recording before saving `brief`. In `brief.json` keep what the user asked for and forbade in their own words, including sentences about degree or mood such as “flashy but not too much”, plus difficulties, agreed directions, beat anchors and tempo changes. When editing a map or adding a difficulty, include the original map ZIP with `--file`. If the brief changes, save it again with `--reopen` and have both workers save again.
 - Give one confirmed strong beat with `--anchor SECOND BEAT`, and another after a tempo change. The final check fails if the ZIP plays that beat at another time. Put NJS and jump offset (chart) or the environment and used mods (stage) in `--next` for the merge.
 - A chart without notes cannot become `ready`.
 - Record `working` before starting, then save the last verified bar, intermediate files and next action at passage boundaries. Repeat `--file` for each handoff artifact. Exclude secrets and full lyrics. A combined `brief` opens both roles. For a single discipline set the original `task` to `chart` or `stage-only`. Identify each worker with a distinct `--agent` and their own output files.

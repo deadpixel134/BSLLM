@@ -178,18 +178,25 @@ def listening(saved):
     return " / ".join(said)
 
 
-def handoffs(folder, song, scope, path):
+def handoffs(folder, song, scope, path, draft=False):
+    """Bind the finished parts to this build. A draft may run before every role is ready: it names the roles it still
+    waits for and compares the files of the finished ones only."""
     if __package__:
         from .mapping_progress import Progress
     else:
         from mapping_progress import Progress
     saved = Progress(folder, song).status()
     roles = req.roles(scope)
-    required = ["brief", *roles]
+    required, waiting = ["brief", *roles], {}
     for key in required:
         entry = saved.get(key, {})
-        require(entry.get("state") == "ready" and entry.get("files"),
-                f"{song}: finish or recheck {key} with mapping_progress.py")
+        if entry.get("state") == "ready" and entry.get("files"):
+            continue
+        require(draft, f"{song}: finish or recheck {key} with mapping_progress.py")
+        waiting[key] = "ready without files" if entry.get("state") == "ready" else entry.get("state", "missing")
+    if waiting:
+        merged_files(saved, [role for role in roles if role not in waiting], path)
+        return None, None, waiting
     require(saved["brief"].get("roles") and set(saved["brief"]["roles"]) == set(roles),
             f"{song}: roles must match the original task")
     workers = set()
@@ -208,12 +215,11 @@ def handoffs(folder, song, scope, path):
         a, b = (set(saved[k]["files"]) for k in roles)
         require(a - b and b - a, f"{song}: each worker must supply their own output")
     merged_files(saved, roles, path)
-    return fingerprint({key: saved[key] for key in required}), solo
+    return fingerprint({key: saved[key] for key in required}), solo, {}
 
 
-def sides(folder, path, song, scope, row, records, lyrics=None):
+def sides(folder, path, song, scope, row, records, rid, solo, lyrics=None):
     roles = req.roles(scope)
-    rid, solo = handoffs(folder, song, scope, path)
     if solo:
         for rec in records:
             rec["solo"] = "한 작업자가 채보와 무대를 나눠 맡음: " + solo.strip()
@@ -255,7 +261,10 @@ def distinct(*texts):
 
 
 def assess(folder, path, song, scope, row, records, attacks, *, draft=False, lyrics=None):
-    place, form = sides(folder, path, song, scope, row, records, lyrics)
+    rid, solo, waiting = handoffs(folder, song, scope, path, draft)
+    if waiting:
+        return dict(waiting=waiting)
+    place, form = sides(folder, path, song, scope, row, records, rid, solo, lyrics)
     if draft:
         return dict(saveAs=str(place), review=form)
     data = req.read(place.parent, place.name)

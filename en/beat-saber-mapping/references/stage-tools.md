@@ -8,7 +8,7 @@ Run commands from the directory containing SKILL.md, preferably with Python 3.12
 | [Review files](quality.md) | Standard library for SVG, Pillow or FFmpeg for raster images, FFmpeg for video |
 | Time-ordered frames and scene comparisons | NumPy and Pillow, plus FFmpeg for audio and video files |
 | Unattended video acquisition | yt-dlp executable or Python module (`yt_dlp`), ffprobe on PATH or via `FFPROBE`, FFmpeg for merging separate streams |
-| [Practice Lightshow](../scripts/stage_demo.py) and [audio level](audio-levels.md) | FFmpeg on PATH or the `FFMPEG` environment variable. Use a build with libvorbis for encoding and ebur128 for measurement. |
+| [Practice Lightshow](../scripts/stage_demo.py) and [audio level](audio-levels.md) | FFmpeg from the `FFMPEG` environment variable, PATH or `C:/ffmpeg/bin` on Windows. Use a build with libvorbis for encoding and ebur128 for measurement. |
 | [Projection](../scripts/stage_sight.py), caption sampling, motion reviews, `stage_variants --span` | NumPy |
 | [Local video alignment](../scripts/stage_sync.py), `map_loudness --compare` | FFmpeg, NumPy and SciPy |
 | [Empty background and built-in light candidates](stage-focus.md#fix-empty-background-or-built-in-lights-only-under-these-conditions) | Unity 2021.3 on Windows, NumPy, SciPy and Pillow, plus UnityPy to read environments. Without them report the result as unverified. |
@@ -28,17 +28,21 @@ python -B scripts/stage_sight.py two-shores/before/ExpertPlusLightshow.dat two-s
 
 Use a fresh folder. [stage_cues](../scripts/stage_cues.py) builds timed geometry. [stage_lettering](../scripts/stage_lettering.py) adds a short Korean lettering exercise. Listen for the response that lasts across the tempo change. [stage_audit](../scripts/stage_audit.py) compares the authored layer with the baseline. The last command needs NumPy. This demonstration contains no playable notes. Check the real incoming notes on each final chart.
 
-For ordinary depth tests, the screen first checks angular overlap, then projects only the scenery up to each note or HUD back face. A hit found only past that face counts as `noteBehind` or `hudBehind`. Set `--overlay` for materials drawn over nearer objects. Between-sample `--motion` estimates still use the full bounds.
+For ordinary depth tests, the screen first checks angular overlap, then projects only the scenery up to each note or HUD back face. A hit found only past that face counts as `noteBehind` or `hudBehind`. Set `--overlay` for materials drawn over nearer objects. Tilted shapes are compared by their real outline, not by the upright frame around it.
+
+**`judged` is `all` when every shape and wall in the interval was read. With `part`, nothing listed in `unread` was looked at.** The check follows shapes without a track, parent tracks, rotations, easings, tempo changes and wall paths [as the game does](../scripts/stage_shapes.py). It cannot read Vivify objects, built-in structures that were switched on or moved, decorative notes, or keys the game works out while playing. For Vivify bundles, [stage_backdrop.py](stage-focus.md#fix-empty-background-or-built-in-lights-only-under-these-conditions) looks at the notes and the scenery together. `unread` gives the kind, reason, count, a few names and the time range. Report them as unverified and never as a pass. Exit code 3 means no shape could be read. In `findings`, a track with equal `noteOcclusion` and `preJumpOcclusion` counts covers notes only before their jump, as distant backdrops usually do.
+
+Add `--motion` for anything that moves or grows sideways. `edgePasses` then lists when a left or right edge crossed an incoming cue in front of it, also between two samples. One row joins all five viewpoints. Crossings during the jump come first, and `preJump` marks those that happen only before it. A long list keeps one row for each of its first 15 tracks and `notShown` counts the rest. Narrow it with `--prefix` or print every row with `--all`. [stage_variants](../scripts/stage_variants.py) `--span` runs the same check on every difficulty and keeps 5 tracks each.
 
 `--near` and `--far` select the note approach. `cameraDepth.boundsM` gives the forward depth range of sampled stage boxes. With known camera planes, add `--camera-clip NEAR_M FAR_M` to locate affected tracks and times. `Outside` marks a whole box beyond a plane, `Crossing` a partial intersection. Unknown planes leave `checked` false. Compare stereo depth after enlarging and moving scenery back. Check Vivify meshes, shaders and runtime camera changes separately.
 
 ## Functions and audit conditions
 
-Use this table instead of opening the source. Times are seconds of the recording, lengths are meters and colors are `(r, g, b)` from 0 to 1.
+Use this table instead of opening the source. Times are seconds of the recording, lengths are meters and colors are `(r, g, b)` from 0 to 1. A motion ends at the second you gave even across a tempo change.
 
 | Call | Use |
 | --- | --- |
-| `Clock(bpm, changes=(), zero=0)` | `changes` lists `{"b", "m"}` like `bpmEvents`. Convert with `beat(second)` and `second(beat)`. |
+| `Clock(bpm, changes=(), zero=0)` | `changes` lists `{"b", "m"}` like `bpmEvents`. Convert with `beat(second)` and `second(beat)`. For motion you write yourself use the start beat and `duration` from `span(start second, end second)`. The game measures length by the tempo at the start, so across a change it differs from the distance in beats. `reach(start beat, duration)` gives the beat where it ends. |
 | `light(sec, group, rgb=None, intensity=1)` | Groups 0 to 4. Without `rgb` the group turns off. |
 | `spin(sec, side, speed=0, clockwise=True)` | `side` is 2 or 3, speed 0 to 4. 0 stops it. |
 | `shape(name, pos, size, rgb, envelope, roll=0, path=None, primitive="Cube", *, anchor=(0.5, 0.5))` | `envelope` rows are `(second, scale)` or `(second, x, y, z scale)`, 0 at both ends. `path` rows are `(second, x, y, z)` and start at `pos`. `primitive` is `Cube` or `Sphere`. |
@@ -56,6 +60,12 @@ Use this table instead of opening the source. Times are seconds of the recording
 - `_songTimeOffset` is 0. Otherwise compare the beats separately
 
 Errors starting with `Unsupported …` or `Review …` mean that **this tool cannot check that form**. They are no verdict of a defect. Do not change the stage just to pass. Check parts made without `Stage` with `stage_review.py` and on the picture, and leave what you did not see as unverified.
+
+**Before saving `ready`** do the following.
+
+1. Build a trial ZIP in a new folder and get it through `python -B scripts/stage_review.py DIR --inspect 7 --packages THAT_FOLDER` (song 7). A role that is not `ready` yet and a star estimate that belongs to the merged file only appear in `waiting` and block nothing. If there is no chart yet, write `--inspect` in `--next` and the lead runs it first, right after merging.
+2. Look at moving objects and lyrics of two or more lines at full size. Fix whatever pokes through, floats or smears.
+3. Remove spinning rings, lights in front and people that are still there, or note the reason.
 
 ## Build a Vivify bundle in linear color
 

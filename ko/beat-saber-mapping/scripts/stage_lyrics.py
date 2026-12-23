@@ -5,6 +5,7 @@ import argparse
 import json
 import math
 from pathlib import Path
+import sys
 from zipfile import BadZipFile, ZipFile
 
 from stage_cues import clean, require, vec, Clock, lerp
@@ -151,7 +152,7 @@ def _curve(keys):
     return at
 
 
-def _anchors(chart):
+def _anchors(chart, clock):
     data = chart["customData"]
     direct = {g["track"] for g in data.get("environment", []) if "geometry" in g
               and g.get("active", True) and isinstance(g.get("track"), str)}
@@ -169,15 +170,15 @@ def _anchors(chart):
         require(tag not in children and (tag in direct or (bound <= a and direct.intersection(tags))),
                 f"{tag}: need direct geometry or a root with attached geometry")
         overlap = [(t, d) for t, d in tracks.get(tag, []) if t < b-1e-5 and
-                   (t+d.get("duration", 0) > a+1e-5 or t > a+1e-5)]
+                   (clock.reach(t, d.get("duration", 0)) > a+1e-5 or t > a+1e-5)]
         require(len(overlap) == 1, f"{tag}: missing or overlapping animations at {a}")
         t, d = overlap[0]
-        require(abs(t-a) <= 1e-5 and abs(t+d["duration"]-b) <= 1e-5 and isinstance(d["track"], str)
+        require(abs(t-a) <= 1e-5 and abs(clock.reach(t, d["duration"])-b) <= 1e-5 and isinstance(d["track"], str)
                 and "position" in d and "scale" in d and not {"localPosition","easing","repeat"} & d.keys(),
                 f"{tag}: expected a single absolute position and scale event spanning the cue")
         xyz, size = _curve(d["position"]), _curve(d["scale"])
         def at(beat, eye):
-            u = (beat-t)/d["duration"]
+            u = clock.length(t, beat)/d["duration"]
             x, y, z = xyz(u)
             require(z > 0 and min(size(u)) > 0, f"{tag}: hidden anchor at beat {beat}")
             return x/z, (y-eye)/z
@@ -196,7 +197,7 @@ def audit(chart, cues, bpm=None, eye=1.5, tolerance=.06):
     require(bpm is not None or not changes, "Supply base BPM to sample across tempo changes")
     clock = Clock(bpm if bpm is not None else 60, changes)
     eye = clean(eye)
-    get = _anchors(chart)
+    get = _anchors(chart, clock)
     us = _SAMPLES
     paths, starts = [], []
     for row in cues:
@@ -263,4 +264,7 @@ def main():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
     main()

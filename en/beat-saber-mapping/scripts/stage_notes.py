@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import sys
 from zipfile import BadZipFile
 
 import numpy as np
@@ -118,6 +119,9 @@ def inspect(path, **settings):
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("map", type=Path, help="Local v2 Info.dat, map folder or ZIP")
     p.add_argument("--fps", type=int, default=90)
