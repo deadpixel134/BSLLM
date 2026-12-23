@@ -9,9 +9,10 @@ from tempfile import NamedTemporaryFile
 from zipfile import BadZipFile
 
 if __package__:
-    from . import map_loudness, request_scope as req, stage_review as review, stage_media
+    from . import map_loudness, read_section, request_scope as req, stage_review as review, stage_media
 else:
     import map_loudness
+    import read_section
     import request_scope as req
     import stage_review as review
     import stage_media
@@ -44,6 +45,7 @@ def step_guide(role, number):
             link = f"{Path(link).stem}:1-{len(text.splitlines())}"
         links.append(link)
     return dict(row=row, read=f'python -B "{Path(__file__).resolve().with_name("read_section.py")}" ' + " ".join(links),
+                outputTokens=read_section.budget(read_section.collect(links)) + 200,
                 readIf=extra, run=run, leave=leave)
 
 

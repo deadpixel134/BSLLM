@@ -13,6 +13,7 @@ EDITIONS = [Path(__file__).resolve().parents[1] / lang / "beat-saber-mapping" fo
 def load(root, name):
     spec = importlib.util.spec_from_file_location(f"{root.parent.name}_{name}", root / f"scripts/{name}.py")
     module = importlib.util.module_from_spec(spec)
+    sys.modules.pop("read_section", None)  # Each edition reads its own references.
     sys.path.insert(0, str(root / "scripts"))
     try:
         spec.loader.exec_module(module)
@@ -67,6 +68,22 @@ class SectionAccess(unittest.TestCase):
                     break
                 queries = last.split('read_section.py" ')[1].split()
             self.assertEqual(seen, sample.read_text(encoding="utf-8").split("\n")[1:])
+
+    def test_a_cut_in_the_middle_is_noticed(self):
+        for root in EDITIONS:
+            picker, progress = load(root, "read_section"), load(root, "mapping_progress")
+            self.assertEqual(picker.notice("short"), "short")
+            for text in ("가" * 3000, "가" * 3000 + "\nNOT SHOWN YET. Run next: x"):
+                lines = picker.notice(text).split("\n")
+                self.assertGreaterEqual(int(re.search(r"[0-9]+", lines[0])[0]), len(text.encode()) / 2)
+                self.assertTrue(any("truncated" in line for line in lines[-2:]))
+                self.assertEqual("NOT SHOWN" in text, lines[-1].startswith("NOT SHOWN YET"))
+                self.assertIn(text.split("\n")[0], lines)
+            for role, step in (("main", 1), ("chart", 2), ("chart", 3), ("stage", 2), ("stage", 4), ("main", 5)):
+                guide = progress.step_guide(role, step)
+                shown = picker.notice(picker.collect(guide["read"].split('read_section.py" ')[1].split()))
+                self.assertNotIn("NOT SHOWN YET", shown)
+                self.assertGreaterEqual(guide["outputTokens"], len(shown.encode()) // 2 - 200)
 
     def test_every_guide_link_opens(self):
         for root in EDITIONS:
