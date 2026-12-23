@@ -4,7 +4,7 @@ import hashlib
 import importlib
 import io
 import json
-from example_review import judge
+from example_review import enroll, judge
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -43,7 +43,8 @@ def build(path, labels=("Expert+", "Expert++", "Tech"), *, version=2, notes=50, 
                               _customData={"_difficultyLabel": label}))
         else:
             diffs.append(dict(difficulty=slot, beatmapDataFilename=filename, characteristic="Standard",
-                              lightshowDataFilename="lights.dat", customData={"difficultyLabel": label}))
+                              noteJumpMovementSpeed=16, lightshowDataFilename="lights.dat",
+                              customData={"difficultyLabel": label}))
         chart = dict(version="3.3.0", colorNotes=[dict(b=n / 4, x=(n + index) % 4, y=0, c=n % 2, d=1)
                                                  for n in range(notes)], bombNotes=[{"b": 3}], basicBeatmapEvents=[dict(b=0, et=2, i=1)])
         files[filename] = json.dumps(chart).encode()
@@ -329,7 +330,12 @@ class Workflow(Fixture):
             judge(self)
             self.assertEqual(self.cli("--final")["variantCount"], 6)
             old = rows["1"]["ratings"]["Expert++"]
-            for change in [dict(estimate=[6.2, 7.5]), dict(estimate=[10.1, 11]), dict(estimate=None),
+            # A range that only touches the request passes with a warning for the user.
+            rows["1"]["ratings"]["Expert++"] = {**old, "estimate": [6.2, 7.5]}
+            save(self.review, rows)
+            judge(self)
+            self.assertTrue(any("7.4" in w for w in self.cli("--final")["variants"]["1"][1]["warnings"]))
+            for change in [dict(estimate=[6.2, 7.3]), dict(estimate=[10.1, 11]), dict(estimate=None),
                            dict(estimate=[7.4, 7.2]), dict(njs=12), dict(sha256="0"*64), dict(basis="")]:
                 rows["1"]["ratings"]["Expert++"] = {**old, **change}
                 save(self.review, rows)
@@ -397,7 +403,8 @@ class Workflow(Fixture):
         raw = b"synthetic"
         clip.write_bytes(raw)
         self.intent.update(downloads="forbid")
-        self.tracks["1"].update(kind="mv", video="../first.mp4")
+        self.tracks["1"].update(kind="mv", video="../first.mp4", required=True)
+        self.intent.update(playback=["1"])
         self.intent["items"]["1"].append("../first.mp4")
         save(self.scope, self.intent)
         save(self.sources, self.tracks)
@@ -502,6 +509,9 @@ class Workflow(Fixture):
         build(self.root / "7.zip")
         path = self.root / "1.zip"
         build(path, notes=55)
+        flow = importlib.import_module("edition.mapping_progress")
+        for key in ("1", "7"):
+            enroll(self, flow, key, self.root / f"{key}.zip", rows[key])
         with patch.object(self.sr.chart_checks, "audio_duration", return_value=10):
             error = self.cli("--final", ok=False)
             self.assertIn("confirmation required", error)

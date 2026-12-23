@@ -3,7 +3,7 @@ import contextlib
 import importlib
 import io
 import json
-from example_review import judge
+from example_review import enroll, judge, lyric_files, register
 from pathlib import Path
 import sys
 import unittest
@@ -25,6 +25,7 @@ def movement(info, entries, files, *, part=0, repeats=1, unbound=False):
                                d=dict(track=f"glyph-{i}", duration=1, position=pos)))
     data["customData"] = dict(customEvents=events, environment=[] if unbound else env)
     files[name] = json.dumps(data).encode()
+    entries[part].setdefault("_customData", {})["_requirements"] = ["Chroma"]
 
 
 class Cases(Fixture):
@@ -38,7 +39,16 @@ class Cases(Fixture):
             p.write_text(p.name, encoding="utf-8")
 
     def progress(self, key="1"):
-        return self.prog.Progress(self.root, key)
+        return register(self.prog.Progress(self.root, key), self.root, b"music")
+
+    def start(self):
+        rows = super().start()
+        for key in ("1", "7"):
+            self.lyric_record((), None, key)
+        return rows
+
+    def lyric_record(self, sung, shown, key="1", **extra):
+        lyric_files(self.root, key + ".zip", b"music", sung, shown, **extra)
 
     def test_rendered_bundle_must_match_package_and_explicit_asset_references(self):
         # Test metadata and handoffs only. No real game or assets.
@@ -184,40 +194,40 @@ class Cases(Fixture):
         rows = self.start()
         row = rows["1"]
         row["lyrics"] = dict(mode="stage", reason="A question is sung twice", beat=2,
-                             withWords="Letters strike the bell", withoutWords="Bell alone")
+                             wordsOnly="Letters alone", withReaction="Letters strike the bell")
         row["scenes"] = [dict(beat=2, sound="Voice", change="Frame opens",
                               target="track:glyph-1", words="track:glyph-0")]
         save(self.review, rows)
         self.cli()
         self.progress().save("brief", "ready", "Song checked", [self.a], agent="lead")
         def finish():
-            self.progress().save("stage", "ready", "Merge stage", [self.c], agent="lights")
-        with self.assertRaisesRegex(ValueError, "lyrics.coverage"):
+            self.progress().save("stage", "ready", "Merge stage", [self.c], agent="lights", analyzed="Take A 0-90")
+        (self.root / "lyrics/1.sung.json").unlink()
+        with self.assertRaisesRegex(ValueError, "Missing lyrics/1.sung.json"):
             finish()
-        with self.assertRaisesRegex(ValueError, "lyrics.coverage"):
+        with self.assertRaisesRegex(ValueError, "Missing lyrics/1.sung.json"):
             self.sr.inspect_song(self.root, "1")
-        scene = self.sr.scene_review
-        lines = [(2, "Shall we go"), (6, "Shall we go")]
-        proof = row["lyrics"]["coverage"] = scene.lyric_reference(lines)
-        save(self.review, rows)
-        self.cli()
-        with self.assertRaisesRegex(ValueError, "complete phrases"):
+        lines = [(2, "Shall we go"), (12, "Shall we go")]
+        self.lyric_record(lines, None)
+        with self.assertRaisesRegex(ValueError, "Missing lyrics/1.shown.json"):
             finish()
-        proof.update(scene.lyric_output([(2, "go", "track:glyph-0"), (6, "go", "track:glyph-0")]))
-        save(self.review, rows)
-        with self.assertRaisesRegex(ValueError, "complete phrases"):
-            finish()
-        proof.update(scene.lyric_output([(b, text, "track:glyph-0") for b, text in lines]))
-        save(self.review, rows)
+        for part, message in (([(2, "go"), (12, "go")], "only part of the phrase"),
+                              (lines[:1], "sung line 2 at beat 12 is not displayed"),
+                              ([*lines, (30, "Another line")], "displayed line 3")):
+            self.lyric_record(lines, [(b, text, "track:glyph-0") for b, text in part])
+            with self.assertRaisesRegex(ValueError, message) as error:
+                finish()
+            self.assertNotIn("Shall", str(error.exception))
+        self.lyric_record(lines, [(b, text, "track:glyph-0") for b, text in lines])
         finish()
         self.assertEqual(self.progress().status()["stage"]["state"], "ready")
 
     def test_repeated_lyrics_check_unfeatured_beat_in_every_variant(self):
         rows = self.start()
         lines = [(2.25, "Shall we go"), (6.25, "Shall we go")]
-        proof = self.coverage(lines, [(b, text, "track:glyph-0") for b, text in lines])
+        self.lyric_record(lines, [(b, text, "track:glyph-0") for b, text in lines])
         rows["1"].update(lyrics=dict(mode="stage", reason="A returning call", beat=2.25,
-                                     withWords="A line on the bell", withoutWords="Bell alone", coverage=proof),
+                                     wordsOnly="A plain line", withReaction="A line on the bell"),
                          scenes=[dict(beat=2.25, sound="Voice", change="Frame opens",
                                       target="track:glyph-1", words="track:glyph-0")])
         save(self.review, rows)
@@ -226,6 +236,8 @@ class Cases(Fixture):
             for i in range(3):
                 movement(info, entries, files, part=i, repeats=1 if i == 2 and missing else 2)
         build(self.root / "1.zip", edit=lambda *args: edit(*args, missing=True))
+        for key in ("1", "7"):
+            enroll(self, self.prog, key, self.root / f"{key}.zip", rows[key])
         self.assertIn("chart-2.dat: missing scene evidence track:glyph-0 at beat 6.25",
                       self.cli("--final", ok=False))
         build(self.root / "1.zip", edit=edit)
@@ -240,20 +252,22 @@ class Cases(Fixture):
                                withWords="Line on film", withoutWords="Empty screen", coverage=proof),
                    scenes=[dict(beat=2, sound="Voice", change="Title opens", target="cinema", words="cinema")],
                    development="The same singer returns", decision="use")
-        scene.plan(row, complete=True)
+        scene.plan(row, complete=True, legacy=True)
+        with self.assertRaisesRegex(ValueError, "wordsOnly"):
+            scene.plan(row, complete=True)
         row["decision"] = "skip"
         with self.assertRaisesRegex(ValueError, "playback"):
-            scene.plan(row, complete=True)
+            scene.plan(row, complete=True, legacy=True)
         with self.assertRaises(ValueError):
             scene.check_coverage({"mode": "omit", "coverage": proof}, True)
 
     def test_video_lyrics_can_share_a_beat_with_repeated_stage_motion(self):
         scene = self.sr.scene_review
         lines = [(2, "The light returns"), (6, "The light returns")]
-        proof = self.coverage(lines, [(beat, text, "cinema") for beat, text in lines])
+        shown = [[beat, "cinema"] for beat, _ in lines]
         row = dict(decision="use", development="The same pulse follows both sung answers",
                    lyrics=dict(mode="video", reason="Follow the lettering on screen", beat=2,
-                               withWords="A rim follows the writing", withoutWords="Rim only", coverage=proof),
+                               wordsOnly="Writing alone", withReaction="A rim follows the writing"),
                    scenes=[dict(beat=beat, sound="Answer", change="Rim lights up with the last stroke",
                                 words="cinema", target="track:glyph-0") for beat, _ in lines])
         scene.plan(row, complete=True)
@@ -266,10 +280,10 @@ class Cases(Fixture):
         with ZipFile(path) as archive:
             names = self.sr.chart_checks.map_files(archive)
             info = json.loads(files["Info.dat"])
-            self.assertEqual(len(scene.examine(archive, names, info, row)), 3)
+            self.assertEqual(len(scene.examine(archive, names, info, row, shown)), 3)
             row["scenes"][-1]["target"] = "track:absent"
             with self.assertRaisesRegex(ValueError, "missing scene evidence"):
-                scene.examine(archive, names, info, row)
+                scene.examine(archive, names, info, row, shown)
 
     def test_lyric_holds_and_unaccented_replies_are_valid(self):
         cues = importlib.import_module("edition.stage_cues")
@@ -329,14 +343,13 @@ class Cases(Fixture):
     def test_reading_and_main_scene_may_have_different_cues(self):
         rows = self.start()
         rows["1"].update(lyrics=dict(mode="stage", reason="Two lines from a question", beat=2.25,
-                                     withWords="Letters ring the bell", withoutWords="The bell swings",
-                                     coverage=self.coverage([(2.25, "Who rang the bell")],
-                                                            [(2.25, "Who rang the bell", "track:glyph-0")])),
+                                     wordsOnly="Letters alone", withReaction="Letters ring the bell"),
                          scenes=[dict(beat=2.25, sound="Phone", change="A word appears",
                                       target="track:glyph-1", words="track:glyph-0"),
                                  dict(beat=2.75, sound="Drum fill", change="Street fills with light",
                                       target="track:glyph-2")])
         save(self.review, rows)
+        self.lyric_record([(2.25, "Who")], [(2.25, "Who", "track:glyph-0")])
         build(self.root / "7.zip")
         def edit(info, entries, files):
             for i in range(3):
@@ -363,18 +376,19 @@ class Cases(Fixture):
         rows = self.start()
         row = rows["1"]
         row.update(lyrics=dict(mode="stage", reason="Question meets the reply", beat=2.5,
-                               withWords="The door spells the reply", withoutWords="The hinge opens silently",
-                               coverage=self.coverage([(2.5, "Here I am")],
-                                                      [(2.5, "Here I am", "track:glyph-0")])),
+                               wordsOnly="The reply on its own", withReaction="The door spells the reply"),
                    scenes=[dict(beat=2.5, sound="Question", change="Frame opens",
                                 target="track:glyph-1", words="track:glyph-0")])
         save(self.review, rows)
+        self.lyric_record([(2.5, "Here")], [(2.5, "Here", "track:glyph-0")])
         self.cli()
         build(self.root / "7.zip")
         def edit(info, entries, files, bad=False):
             for i in range(3):
                 movement(info, entries, files, part=i, unbound=(i == 2 and bad))
         build(self.root / "1.zip", edit=lambda *args: edit(*args, bad=True))
+        for key in ("1", "7"):
+            enroll(self, self.prog, key, self.root / f"{key}.zip", rows[key])
         self.assertIn("chart-2.dat", self.cli("--final", ok=False))
         build(self.root / "1.zip", edit=edit)
         judge(self)
@@ -543,6 +557,12 @@ class Cases(Fixture):
         self.a.write_text("new edit", encoding="utf-8")
         job = self.progress()
         job.save("brief", "ready", "Recheck", [self.a])
+        job.save("stage", "working", "Same take, new notes")
+        self.assertIn("analyzed", job.handoff("stage")["resume"])
+        other = self.work / "other-take.ogg"
+        other.write_bytes(b"another edit")
+        job.register(other, 0)
+        job.save("brief", "ready", "Recheck", [self.a], reopen=True)
         job.save("stage", "working", "Read new edit")
         self.assertNotIn("analyzed", job.handoff("stage")["resume"])
 
@@ -557,7 +577,7 @@ class Cases(Fixture):
 
     def test_handoff_cli_is_read_only_and_scoped(self):
         self.start()
-        job = self.progress()
+        job = self.prog.Progress(self.root, "1")
         argv = ["mapping_progress.py", str(self.root), "--handoff", "chart"]
         out = io.StringIO()
         with patch.object(sys, "argv", argv + ["--song", "1"]), contextlib.redirect_stdout(out):
@@ -576,14 +596,14 @@ class Cases(Fixture):
         job = self.progress()
         job.save("brief", "ready", "Assign both roles", [self.a])
         job.save("chart", "working", "Verse 2", [self.b], agent="one")
-        job.save("stage", "ready", "Inspect chorus", [self.c], agent="two")
+        job.save("stage", "ready", "Inspect chorus", [self.c], agent="two", analyzed="Take A 0-90")
         job = self.progress()
         job.save("chart", "blocked", "Quota exhausted after bar 33")
         self.assertIn(str(self.b), self.progress().status()["chart"]["files"])
         self.assertEqual(self.progress().status()["stage"]["state"], "ready")
         with self.assertRaises(ValueError):
             self.progress().save("package", "ready", "Deliver")
-        self.progress().save("chart", "ready", "Done", [self.b])
+        self.progress().save("chart", "ready", "Done", [self.b], analyzed="Take A 0-90")
         self.assertEqual(self.progress().status()["chart"]["agent"], "one")
         z = self.root / "1.zip"
         build(z)
@@ -610,7 +630,7 @@ class Cases(Fixture):
         work = self.progress()
         work.save("brief", "ready", "Assign both roles", [self.a])
         work.save("chart", "working", "Check bar 34", [self.b], agent="rhythm")
-        work.save("stage", "ready", "Compare lighting", [self.c], agent="stage")
+        work.save("stage", "ready", "Compare lighting", [self.c], agent="stage", analyzed="Take A 0-90")
         self.b.write_text("bar 34 in progress", encoding="utf-8")
         prior = self.progress().status()["chart"]
         self.assertEqual((prior["state"], prior["recordedState"]), ("stale", "working"))
@@ -647,14 +667,14 @@ class Cases(Fixture):
         rows = self.start()
         job = self.progress()
         job.save("brief", "ready", "Start", [self.a])
-        job.save("chart", "ready", "Compare the first chorus", [self.b])
+        job.save("chart", "ready", "Compare the first chorus", [self.b], analyzed="Take A 0-90")
         rows["1"].pop("lyrics")
         save(self.review, rows)
         with self.assertRaises(ValueError):
-            self.progress().save("stage", "ready", "Inspect text", [self.c])
+            self.progress().save("stage", "ready", "Inspect text", [self.c], analyzed="Take A 0-90")
         rows["1"]["lyrics"] = dict(mode="instrumental", reason="Only strings")
         save(self.review, rows)
-        self.progress().save("stage", "ready", "Inspect strings", [self.c])
+        self.progress().save("stage", "ready", "Inspect strings", [self.c], analyzed="Take A 0-90")
         rows["1"].update(ratings={}, repetition={"comparison": "Updated during the merge"})
         save(self.review, rows)
         self.assertEqual(self.progress().status()["stage"]["state"], "ready")
@@ -672,7 +692,7 @@ class Cases(Fixture):
         job.save("stage", "working", "Bar 4", [self.c])
         with patch.object(Path, "replace", side_effect=OSError("stopped")):
             with self.assertRaises(OSError):
-                job.save("stage", "ready", "Done", [self.c])
+                job.save("stage", "ready", "Done", [self.c], analyzed="Take A 0-90")
         self.assertEqual(self.progress().status()["stage"]["next"], "Bar 4")
         with self.assertRaises(ValueError):
             job.save("chart", "working", "Extra role")
@@ -687,7 +707,7 @@ class Cases(Fixture):
         self.start()
         job = self.progress()
         job.save("brief", "ready", "Stage", [self.a], roles=["stage"])
-        job.save("stage", "ready", "Finish", [self.c], agent="artist")
+        job.save("stage", "ready", "Finish", [self.c], agent="artist", analyzed="Take A 0-90")
         z = self.root / "1.zip"
         folder = self.work / "installed"
         folder.mkdir()

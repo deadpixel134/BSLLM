@@ -13,7 +13,8 @@ else:
 SCOPE = "request-scope.json"
 SOURCES = "stage-sources.json"
 REVIEW = "stage-review.json"
-KINDS = ("audio", "mv", "lyrics", "visualizer", "live", "other")
+# still: one unmoving picture under the song. The stage starts from the album art instead.
+KINDS = ("audio", "mv", "lyrics", "visualizer", "live", "still", "other")
 
 
 def require(ok, message):
@@ -92,7 +93,8 @@ def roles(scope):
 
 def validate(scope):
     allowed = {"mode", "items", "exclude", "delivery", "task", "variants", "requirements",
-               "downloads", "delegated", "listSHA256", "audio", "videos", "playback", "forecasts"}
+               "downloads", "delegated", "listSHA256", "audio", "videos", "playback", "forecasts", "omitLyrics",
+               "playerHeight", "separateWorkers"}
     require(not scope.keys() - allowed, f"Unknown request fields: {sorted(scope.keys() - allowed)}")
     require(scope.get("mode") in ("unattended", "interactive"), "Set request mode: unattended or interactive")
     require(scope.get("delivery") in ("zip", "install"), "Set delivery: zip or install")
@@ -109,6 +111,17 @@ def validate(scope):
     playback = scope.get("playback", [])
     require(strings(playback) and set(playback) <= active and
             (not playback or scope.get("task") != "chart"), "Invalid required playback IDs")
+    silent = scope.get("omitLyrics", [])
+    require(strings(silent) and set(silent) <= active and (not silent or scope.get("task") != "chart"),
+            "omitLyrics lists only the active IDs whose lyrics the user asked to leave out")
+    height = scope.get("playerHeight", {})
+    require(isinstance(height, dict) and height.keys() <= active and (not height or scope.get("task") != "chart")
+            and all(isinstance(spans, list) and spans and all(
+                isinstance(s, list) and len(s) == 2 and all(type(v) in (int, float) for v in s)
+                and 0 <= s[0] < s[1] < float("inf") for s in spans) for spans in height.values()),
+            "playerHeight maps an active ID to the [start, end] map seconds where the user asked to move up or down")
+    require(scope.get("separateWorkers", True) is True and ("separateWorkers" not in scope or len(roles(scope)) == 2),
+            "Set separateWorkers to true only when the user asked for different chart and stage workers")
     require(strings(scope.get("delegated", [])), "Record delegated decisions as a list of names")
     audio = scope.get("audio", {})
     require(isinstance(audio, dict) and audio.keys() <= active and all(filled(x) for x in audio.values()),
@@ -224,7 +237,8 @@ def roster(folder):
     require(sources.keys() == ids, f"Request mismatch. Missing {sorted(ids - sources.keys())}, "
             f"unexpected {sorted(sources.keys() - ids)}")
     active, names, stamps = {}, set(), {}
-    common = {k: v for k, v in scope.items() if k not in ("items", "audio", "videos", "listSHA256", "playback", "forecasts")}
+    common = {k: v for k, v in scope.items() if k not in ("items", "audio", "videos", "listSHA256", "playback", "forecasts",
+                                                       "omitLyrics", "playerHeight")}
     common["ids"] = sorted(ids)
     for key, row in sources.items():
         require(isinstance(row, dict), f"Invalid song {key!r}")
@@ -255,6 +269,12 @@ def roster(folder):
         require(row.get("required", False) is required
                 and not (row.get("required") and (kind == "audio" or scope.get("task") == "chart")),
                 f"{key}: check required playback against the request")
+        require("omitLyrics" not in row, f"{key}: record omitLyrics in {SCOPE}, not in {SOURCES}")
+        require("playerHeight" not in row, f"{key}: record playerHeight in {SCOPE}, not in {SOURCES}")
+        if key in scope.get("omitLyrics", []):
+            row = dict(row, omitLyrics=True)
+        if key in scope.get("playerHeight", {}):
+            row = dict(row, playerHeight=scope["playerHeight"][key])
         require(filename(name) and name.lower().endswith(".zip") and name.casefold() not in names,
                 f"{key}: expected a unique ZIP filename")
         names.add(name.casefold())
@@ -265,4 +285,5 @@ def roster(folder):
 
 def private_record(name):
     key = name.casefold()
-    return key in (SCOPE, SOURCES, REVIEW) or key.startswith("stage-review.previous-") or key.endswith((".installed.json", ".review.json")) or key == "review.json"
+    return key in (SCOPE, SOURCES, REVIEW) or key.startswith("stage-review.previous-") or key.endswith((
+        ".installed.json", ".review.json", ".sung.json", ".shown.json")) or key == "review.json"

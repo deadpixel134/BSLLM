@@ -109,11 +109,18 @@ def running():
     return bool(names & {"beat saber.exe", "beatsaber.exe"})
 
 
-def wait_until_closed():
+class GameRunning(RuntimeError):
+    """The game stayed open for the whole wait."""
+
+
+def wait_until_closed(minutes):
     if running():
-        print("Beat Saber가 종료되면 설치를 계속합니다.", file=sys.stderr, flush=True)
+        print(f"Beat Saber가 종료되면 설치를 계속합니다. 최대 {minutes:g}분 기다립니다.", file=sys.stderr, flush=True)
+        until = time.monotonic() + minutes * 60
         while running():
-            time.sleep(5)
+            if time.monotonic() >= until:
+                raise GameRunning("게임이 켜져 있습니다.")
+            time.sleep(min(5, max(.1, until - time.monotonic())))
 
 
 def library(game):
@@ -154,7 +161,7 @@ def verify(views, dest, expected):
 
 
 def install(package, *, game, folder=None, previous=None, sha256=None, check=False,
-            stage_review=False, existing_map=False, chart_review=None):
+            stage_review=False, existing_map=False, chart_review=None, wait=5):
     levels, views = library(game)
     package = package.resolve(strict=True)
     if package.is_relative_to(levels) or package.suffix.lower() != ".zip":
@@ -214,7 +221,7 @@ def install(package, *, game, folder=None, previous=None, sha256=None, check=Fal
                     backup = child(backups, uuid4().hex + " " + name)
                     info["backup"] = str(backup)
                 while True:
-                    wait_until_closed()
+                    wait_until_closed(wait)
                     with package.open("rb") as latest:
                         if digest(latest) != checksum:
                             raise RuntimeError("대기 중 ZIP이 바뀌었습니다. 새 완성본을 검증하세요.")
@@ -251,7 +258,11 @@ def install(package, *, game, folder=None, previous=None, sha256=None, check=Fal
                         part.unlink(missing_ok=True)
                 except BaseException as failure:
                     if placed:
-                        wait_until_closed()
+                        try:
+                            wait_until_closed(wait)
+                        except GameRunning:
+                            raise RuntimeError(f"설치 검사에 실패했지만 게임이 켜져 있어 되돌리지 못했습니다. 게임을 끄고 {dest}를 확인하세요. "
+                                               f"이전 파일은 {backup or '없음'}") from failure
                         live = child(levels, name)
                         # Keep unexpected data outside the library if a concurrent edit occurred.
                         try:
@@ -280,16 +291,24 @@ def main():
     p.add_argument("--previous", type=Path, help="이전 설치 기록 JSON 또는 이전 버전 ZIP")
     p.add_argument("--sha256", help="검증 당시 완성본 ZIP의 SHA-256")
     p.add_argument("--check", action="store_true", help="실제 변경 없이 설치 상태와 패키지 대조")
+    p.add_argument("--wait", type=float, default=5, metavar="MINUTES", help="게임이 켜져 있을 때 기다릴 시간. 기본 5분")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--stage-review", action="store_true", help="ZIP 옆의 원 요청과 곡 목록, 무대 검토를 확인")
     mode.add_argument("--chart-review", type=Path, metavar="DIR", help="채보 전용 작업의 별도 자료 폴더")
     mode.add_argument("--existing-map", action="store_true", help="검토 자료가 없는 기존 맵 가져오기와 부분 수정 전용")
     a = p.parse_args()
+    if not 0 <= a.wait <= 1440:
+        p.error("--wait는 0에서 1440분 사이로 지정하세요.")
     try:
         report = install(a.package, game=a.game_root, folder=a.folder, previous=a.previous,
                          sha256=a.sha256, check=a.check, stage_review=a.stage_review,
-                         chart_review=a.chart_review, existing_map=a.existing_map)
+                         chart_review=a.chart_review, existing_map=a.existing_map, wait=a.wait)
         print(json.dumps(report, ensure_ascii=False, indent=2))
+    except GameRunning:
+        # Nothing in the library has changed. The same command finishes the job later.
+        print(json.dumps(dict(status="waiting_for_game", changed=False, package=str(a.package),
+                              next="게임을 끈 뒤 같은 명령을 다시 실행"), ensure_ascii=False, indent=2))
+        return 3
     except (BadZipFile, OSError, KeyError, ValueError, TypeError, AttributeError, RuntimeError,
             subprocess.SubprocessError) as error:
         p.error(str(error))
@@ -298,4 +317,4 @@ def main():
 if __name__ == "__main__":
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    main()
+    sys.exit(main())

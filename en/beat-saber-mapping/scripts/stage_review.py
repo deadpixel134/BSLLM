@@ -3,25 +3,33 @@ import argparse
 import hashlib
 import json
 import math
+import subprocess
 import sys
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from zipfile import BadZipFile, ZipFile
 
 if __package__:
-    from . import chart_checks, pattern_review, quality_review, request_scope as request, scene_review, stage_media
+    from . import chart_checks, map_loudness, pattern_review, quality_review, request_scope as request, scene_review, stage_media
+    from .vivify_review import OBJECTS, VIVIFY, mods_used
     from .request_scope import REVIEW, SCOPE, SOURCES, filename, filled, fingerprint, parse, read, require
 else:
     import chart_checks
+    import map_loudness
     import pattern_review
     import quality_review
     import request_scope as request
     import scene_review
     import stage_media
+    from vivify_review import OBJECTS, VIVIFY, mods_used
     from request_scope import REVIEW, SCOPE, SOURCES, filename, filled, fingerprint, parse, read, require
 
 CONFIG = "cinema-video.json"
 OUTCOMES = ("use", "reference", "skip", "na", "defer")
+# Written into every new stage row. It only refuses --recheck. Without it the full checks still apply.
+NEW = "newStage"
+ROUNDING = 1  # Seconds. People write whole seconds, and encoders pad the end a little.
+OLD_STANDARD = "checked under the earlier standard, later checks were not run"
 
 
 def seconds(n):
@@ -78,7 +86,7 @@ def initialize(folder, flag, refresh):
         row = dict(source=stamps[key], unattended=automatic, recording=audio)
         if scope.get("task") != "chart":
             row.update(decision="pending", stage="", reason="", lyrics={"mode": "", "reason": ""},
-                       scenes=[], development="")
+                       scenes=[], development="", **{NEW: True})
         footage = request.available(scope, source)
         if footage:
             row["observations"] = stage_media.observations(footage)
@@ -226,7 +234,7 @@ def check_video_end(settings, row):
         require(end == row["endVideoAt"], "Cinema endVideoAt differs from the review")
 
 
-def check_row(folder, source, row, stamp, scope, *, complete=False):
+def check_row(folder, source, row, stamp, scope, *, complete=False, legacy=False):
     automatic = scope["mode"] == "unattended"
     validate_source(row, stamp, automatic)
     video = source["kind"] != "audio"
@@ -244,6 +252,8 @@ def check_row(folder, source, row, stamp, scope, *, complete=False):
     require(choice in OUTCOMES, "Unreviewed song. Choose use, reference, skip, na or defer")
     require((choice == "na") == (not video), "Use na only for audio-only sources")
     require(not source.get("required") or choice == "use", "Requested video playback remains unresolved")
+    require(legacy or choice != "use" or source.get("required"),
+            "Play the video itself only for songs in the request's playback list. Use reference to follow its scenes")
     for field in ("stage", "reason"):
         require(filled(row.get(field)), f"Missing {field}")
     if choice == "defer":
@@ -251,8 +261,17 @@ def check_row(folder, source, row, stamp, scope, *, complete=False):
     require(not limited or choice == "defer", "Record unavailable references as defer")
     if footage and (choice != "defer" or automatic):
         primary, duration = observe(footage, row, automatic)
-        require(filled(row.get("comparison")), "Compare playback and a stage without video for the same cue")
-    scene_review.plan(row, complete=complete)
+        require(not legacy or filled(row.get("comparison")),
+                "Compare playback and a stage without video for the same cue")
+    scene_review.plan(row, complete=complete, legacy=legacy)
+    if not legacy:
+        mode, silent = row["lyrics"]["mode"], source.get("omitLyrics", False)
+        require(mode != "omit" or silent, "Leave lyrics out only for songs in the request's omitLyrics list")
+        require(not silent or mode in ("omit", "instrumental"), "The request asks to leave this song's lyrics out")
+        require(mode != "instrumental" or source["kind"] != "lyrics",
+                "A lyric video means the song has vocals. Do not record it as instrumental")
+        if complete and mode != "omit":
+            scene_review.lyric_check(folder, source["zip"], mode)
     if choice != "use":
         return choice
     require(primary["edit"] != "different", "Resolve edit differences before selecting playback")
@@ -326,25 +345,292 @@ def check_cinema(archive, files, info, source, row):
     screen_settings(cfg, row)
 
 
-def check_package(folder, source, row, scope, song, *, materials=None, draft=False):
+def check_environment(archive, files, info, row):
+    """Vivify scenes need a decision about the scenery they share space with. Structures listed as off must be off
+    or hidden during every scene. Say which moved ones a file cannot settle, like an unseen view or height."""
+    record = row.get("environment", {})
+    require(isinstance(record, dict) and record.keys() <= {"off", "kept"},
+            "environment uses off (names in the chart's environment ids) and kept (what stays and why)")
+    off = record.get("off", [])
+    require(request.strings(off) and all(len(name) > 2 for name in off),
+            "environment.off lists the names of disabled structures as they appear in the chart")
+    used, doubts = False, []
+    for _, _, _, name, entry in chart_checks.bindings(info):
+        chart = parse(archive.read(files[name.casefold()]), name)
+        events = (chart.get("customData") or {}).get("customEvents") or ()
+        if not any(e.get("t") in VIVIFY for e in events):
+            continue
+        used, spans = True, scene_review.scene_spans(events, VIVIFY)
+        require(off or request.prose(record.get("kept")),
+                f"{name}: Vivify needs an environment record. Turn off structures that overlap the scene and list "
+                "them in environment.off, or explain in environment.kept why nothing overlaps")
+        for structure in off:
+            left = scene_review.scenery(chart, structure, spans)
+            if left is None:
+                continue
+            seen = ", ".join(f"beat {a:g} " + (f"to {b:g}" if b < math.inf else "to the end") for a, b in left["seen"])
+            require(not seen, f"{name}: {structure} is still on during a Vivify scene ({seen}). A small move, or one at "
+                    "another time, does not remove it. Use active false, or hold scale [0,0,0] from InstantiatePrefab "
+                    "to DestroyObject")
+            for a, b in left["unknown"]:
+                times = beat_clock(archive, files, info, name, [a] + ([b] if b < math.inf else []))
+                doubts.append(f"{structure} {chart_checks.minute(times[0])}-" +
+                              (chart_checks.minute(times[1]) if len(times) > 1 else "the end"))
+    if not used:
+        return "no Vivify scenes"
+    return ("structures off: " + (", ".join(off) or "none") +
+            ("" if not doubts else ". Environment unverified: " + ", ".join(dict.fromkeys(doubts)) + ". Files cannot show whether the moved place is out of view"))
+
+
+def beat_clock(archive, files, info, name, beats):
+    timing = (info.get("audio") or {}).get("audioDataFilename")
+    timing = parse(archive.read(files[timing.casefold()]), timing) if timing else None
+    return chart_checks.beat_times(beats, parse(archive.read(files[name.casefold()]), name), info, timing)
+
+
+def check_no_vocals(length, checked):
+    """The search must cover the packaged song from start to end. Notes may fill only part of it.
+    Return False when the song's length cannot be read here."""
+    first, last, _ = checked
+    if length is None:
+        return False
+    require(first <= ROUNDING and abs(last-length) <= ROUNDING,
+            f"The packaged song runs from 0 to {length:.1f} seconds, but the search for vocals covers {first:g} to "
+            f"{last:g}. Check the rest of the recording before calling it instrumental")
+    return True
+
+
+def undeclared(chart, entry):
+    """Mods this chart needs, and which of them its Info.dat entry leaves off."""
+    custom = entry.get("customData") or entry.get("_customData") or {}
+    needs = list(custom.get("requirements", custom.get("_requirements")) or [])
+    offered = needs + list(custom.get("suggestions", custom.get("_suggestions")) or [])
+    used = mods_used(chart)
+    return used, [mod for mod in used if mod not in (offered if mod == "Chroma" else needs)], offered
+
+
+def check_mods(archive, files, info, original=None):
+    """Undeclared mods stay off in game. Chroma may be suggested, Noodle Extensions and Vivify must be required.
+    See heck.aeroluna.dev/getting-started. Vivify objects also need their bundle."""
+    seen, doubts = {}, []
+    for mode, diff, _, name, entry in chart_checks.bindings(info):
+        chart = parse(archive.read(files[name.casefold()]), name)
+        used, missing, offered = undeclared(chart, entry)
+        past, before = (original[1] if original else {}).get((mode, diff), ({}, {}))
+        if missing and set(missing) <= set(undeclared(before, past)[1]):
+            doubts.append(f"{name} never declared {', '.join(missing)}, not even in the original, so that effect stays hidden")
+            missing = []
+        require(not missing, f"{name}: uses {', '.join(missing)} without declaring it, so the game will not show it. "
+                "Add it to _requirements of this difficulty in Info.dat. Was the original map like this? Hand its ZIP over "
+                "with the brief")
+        seen.update(dict.fromkeys(used))
+        if not str(chart.get("version", "")).startswith("3.") and (chart.get("_customData") or chart.get("customData")):
+            doubts.append(f"{name} is not v3, so declarations were not compared")
+        colored = any((obj.get("customData") or {}).get("color") for key in OBJECTS for obj in chart.get(key) or ())
+        if colored and "Chroma" not in offered:
+            doubts.append(f"{name} has note or wall colours but no Chroma declaration, so default colours show")
+        assets = any((e.get("d") or {}).get("asset") or e.get("t") == "AssignObjectPrefab"
+                     for e in (chart.get("customData") or {}).get("customEvents") or () if e.get("t") in VIVIFY)
+        if assets and not any(key.startswith("bundle") and key.endswith(".vivify") for key in files):
+            stamps = ((info.get("_customData") or info.get("customData") or {}).get("_assetBundle") or
+                      (info.get("customData") or {}).get("assetBundle"))
+            require(stamps, f"{name}: Vivify uses assets, but the ZIP has no bundle such as bundleWindows2021.vivify. "
+                    "Build and package it, or make the scene with Noodle Extensions and Chroma. See references/stage-tools.md")
+            doubts.append("the ZIP has only a bundle checksum, so loading is unverified")
+    return ("declared: " + ", ".join(seen) if seen else "no mods") + "".join(f". Unverified: {d}" for d in dict.fromkeys(doubts))
+
+
+def check_height(archive, files, info, asked):
+    """Fail readable height changes the user did not ask for. Name what a file cannot show."""
+    allowed, doubts, bundles = [], set(), False
+    for _, _, _, name, entry in chart_checks.bindings(info):
+        data = [parse(archive.read(files[name.casefold()]), name)]
+        light = entry.get("lightshowDataFilename")
+        if light:
+            data.append(parse(archive.read(files[light.casefold()]), light))
+        bundles |= any(e.get("t") in VIVIFY for c in data for e in (c.get("customData") or {}).get("customEvents") or ())
+        raised, unclear = scene_review.player_motion(*data)
+        for start, end in raised:
+            where = f"beat {start:g} " + (f"to {end:g}" if end != math.inf else "with no return")
+            require(asked and end != math.inf, f"{name}: the player's height changes at {where}. Keep the view level. "
+                    "Only a span the user asked for belongs in the request's playerHeight")
+            begin, finish = beat_clock(archive, files, info, name, [start, end])
+            require(any(a-.05 <= begin and finish <= b+.05 for a, b in asked),
+                    f"{name}: the player's height changes at {where}, outside the requested playerHeight spans")
+            allowed.append(f"{int(begin//60)}:{int(begin%60):02d}-{int(finish//60)}:{int(finish%60):02d}")
+        doubts.update(f"{beat:g}" for beat, _ in unclear)
+    said = ("player height changes only in the requested spans (" + ", ".join(dict.fromkeys(allowed)) + ")" if allowed
+            else "no player height change")
+    unseen = ["floor and backdrop"] + (["motion inside the bundle"] if bundles else [])
+    if doubts:
+        unseen.insert(0, "player movement or rotation at beat " + ", ".join(sorted(doubts, key=lambda s: float(s))))
+    return said + ". Unverified: " + "; ".join(unseen)
+
+
+def song_item(files, info):
+    name = info.get("_songFilename") or (info.get("audio") or {}).get("songFilename")
+    require(filled(name) and name.casefold() in files, "Missing song audio")
+    return files[name.casefold()]
+
+
+def song_audio(archive, files, info):
+    with archive.open(song_item(files, info)) as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def check_recording(folder, song, archive, files, info):
+    """The ZIP must hold the finished recording that every worker used, on the same clock.
+    Return the hashes of this take. Level changes confirmed by comparison stay in one take."""
+    record = quality_review.recording(folder, song)
+    require(record, f"{song}: register the finished recording that the chart and stage were made from with "
+            "mapping_progress.py --recording. See references/handoffs.md")
+    require(song_audio(archive, files, info) == record["sha256"],
+            f"{song}: the ZIP holds another recording than the registered one ({Path(record['file']).name}). Package that "
+            "file, or register the new final file with mapping_progress.py --recording")
+    offset = info.get("_songTimeOffset") or 0
+    require(offset == record["offset"], f"{song}: Info.dat has _songTimeOffset {offset}, but the recording was "
+            f"registered with offset {record['offset']}. Notes and scenes would not line up")
+    return record["editions"]
+
+
+def check_anchors(folder, song, archive, files, info):
+    """Beat 0 is the start of the registered file, silence included. Each worker's own pair of second and beat shows
+    whether they built on that clock."""
+    said, silent = [], []
+    lead = quality_review.recording(folder, song)["lead"]
+    for _, _, _, name, _ in chart_checks.bindings(info):
+        chart = parse(archive.read(files[name.casefold()]), name)
+        beats = [q["b"] for q in chart.get("colorNotes") or () if type(q.get("b")) in (int, float)]
+        if lead and beats and (first := cue_times(archive, files, info, [min(beats)], name)) and first[0] < lead-.05:
+            silent.append(f"notes start within the {lead:g} s of leading silence ({name})")
+    for role, saved in quality_review.checkpoints(folder, song).items():
+        if role not in ("chart", "stage"):
+            continue
+        word = dict(chart="Chart", stage="Stage")[role]
+        for sec, beat in saved.get("anchors", []):
+            known = False
+            for _, _, _, name, _ in chart_checks.bindings(info):
+                actual = cue_times(archive, files, info, [beat], name)
+                if actual is None:
+                    silent.append(f"times cannot be computed from the tempo data of {name}")
+                    continue
+                known = True
+                require(abs(actual[0]-sec) <= .06, f"{song}: the {role} worker put second {sec:g} of the recording on beat "
+                        f"{beat:g}, but {name} plays beat {beat:g} at {actual[0]:.2f}. Beat 0 is the start of the registered "
+                        "file, so added silence counts as beats. Move the notes, lyrics and scenes, or fix the BPM")
+            if known:
+                said.append(f"{word} {sec:g} s = beat {beat:g}")
+        if not saved.get("anchors"):
+            silent.append(word + " recorded no second and beat of a downbeat")
+        if saved.get("unmoved"):
+            silent.append(word + " files are unchanged since the recording changed")
+    parts = ["matched: " + ", ".join(said)] if said else []
+    return ". ".join(parts + (["unverified: " + ", ".join(dict.fromkeys(silent))] if silent else []))
+
+
+def cue_times(archive, files, info, beats, name=None):
+    """Map beats to clock times for the report. Unusual timing data leaves beats only."""
+    try:
+        name = name or next(chart_checks.bindings(info))[3]
+        return beat_clock(archive, files, info, name, beats)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def approval(folder, source):
+    """Which earlier record accepted exactly this ZIP. A changed ZIP has none."""
+    path = folder / source["zip"]
+    require(path.is_file() and not path.is_symlink(), f"Missing regular ZIP {path.name}")
+    stamp = scene_review.digest(path)
+    place = quality_review.directory(folder, path.name)
+    if (place / "review.json").is_file():
+        saved = read(place, "review.json")
+        if saved.get("decision") == "accept" and saved.get("sha256") == stamp:
+            return "review"
+    receipt = path.name + ".installed.json"
+    if (folder / receipt).is_file() and read(folder, receipt).get("zipSHA256") == stamp:
+        return "receipt"
+    return None
+
+
+def settled(folder, active, rows):
+    """True only when every song here is an unchanged, already approved package from before these checks."""
+    return all(isinstance(rows.get(k), dict) and NEW not in rows[k] and approval(folder, src)
+               for k, src in active.items())
+
+
+def check_package(folder, source, row, scope, song, *, materials=None, draft=False, legacy=False):
     path = folder / source["zip"]
     require(path.is_file() and not path.is_symlink(), f"Missing regular ZIP {path.name}")
     with ZipFile(path) as archive:
         files = chart_checks.map_files(archive)
         info = parse(archive.read(files["info.dat"]), "Info.dat")
+        words = cues = length = kept = None
+        if not legacy:
+            editions = check_recording(materials or folder, song, archive, files, info)
+            length = chart_checks.song_seconds(archive.read(song_item(files, info)))
+            saved = quality_review.checkpoints(materials or folder, song)
+            original = quality_review.original_map(saved, scope.get("task") == "stage-only")
+            kept = {slot: entry for slot, (entry, _) in original[1].items()} if original else {}
+            notes = dict(mods=check_mods(archive, files, info, original), listening=quality_review.listening(saved),
+                         beatZero=check_anchors(materials or folder, song, archive, files, info))
+            if scope.get("task") == "stage-only":
+                notes["originalChart"] = quality_review.kept_chart(original, archive, files, info)
         if scope.get("task") != "chart":
             check_cinema(archive, files, info, source, row)
-        records = chart_checks.verify(archive, files, info, scope, row, song)
+            if not legacy:
+                scenery = check_environment(archive, files, info, row)
+                height = check_height(archive, files, info, source.get("playerHeight"))
+                mode, cues, measured, ending = row["lyrics"]["mode"], [], True, ""
+                if mode != "omit":
+                    words, cues, heard = scene_review.lyric_check(materials or folder, source["zip"], mode)
+                    require(heard in editions,
+                            f"{song}: the sung lines were checked against another recording. Compare every line "
+                            "with the packaged audio again, then update audio in the sung file")
+                    parts = [saved[role] for role in ("chart", "stage") if role in saved]
+                    claimed = (words["checked"][2] == "listened" if mode == "instrumental" else
+                               "estimated" in words and len(words["estimated"]) < words["lines"])
+                    require(not claimed or not parts or not all("analyzed" in q and "heard" not in q for q in parts),
+                            f"{song}: the lyric record says someone listened, but every worker recorded only --analyzed. "
+                            "Correct estimated or checked in the sung file, or the audio evidence")
+                    if mode == "stage":
+                        for _, _, _, name, entry in chart_checks.bindings(info):
+                            data = [parse(archive.read(files[f.casefold()]), f)
+                                    for f in (name, entry.get("lightshowDataFilename")) if f]
+                            gap = scene_review.shapes_missing(materials or folder, source["zip"], *data)
+                            require(not gap, gap and f"{name}: displayed line {gap[0]} at beat {gap[1]:g} has {gap[2]} letters, "
+                                    f"but this difficulty holds only {gap[3]} shapes. Draw every letter, a panel is not lettering")
+                    if mode == "instrumental":
+                        measured = check_no_vocals(length, words["checked"])
+                    if cues and (last := cue_times(archive, files, info, [cues[-1][0]])):
+                        ending = (f". Last lyric {chart_checks.minute(last[0])}, recording " +
+                                  (chart_checks.minute(length) if length else "length unverified"))
+                times = cue_times(archive, files, info, [b for _, b in words["unread"]]) if words else None
+                rough = [b for _, b in words.get("estimated", [])] if words else []
+                spoken = scene_review.lyric_status(mode, words, times, measured, ending,
+                                                   cue_times(archive, files, info, rough) if rough else None)
+        records = chart_checks.verify(archive, files, info, scope, row, song, strict=not legacy, length=length,
+                                      kept=kept)
+        if not legacy:
+            for rec in records:
+                rec.update(notes)
         if scope.get("task") != "chart":
-            findings = (scene_review.examine(archive, files, info, row) if draft else
-                        scene_review.verify(path, archive, files, info, row))
+            findings = (scene_review.examine(archive, files, info, row, cues) if draft else
+                        scene_review.verify(path, archive, files, info, row, cues))
             for rec in records:
                 rec["sceneCues"] = len(row["scenes"])
                 rec["repeatCandidates"] = findings[rec["file"]]
+                if not legacy:
+                    rec["lyrics"], rec["height"], rec["environment"] = spoken, height, scenery
         patterns, attacks = pattern_review.inspect(archive, files, info)
-        result = quality_review.assess(materials or folder, path, song, scope, row, records, attacks, draft=draft)
+        # An installation receipt can outlive the review notes. It proves the file, not a new judgement.
+        result = (None if legacy and approval(folder, source) == "receipt" else
+                  quality_review.assess(materials or folder, path, song, scope, row, records, attacks,
+                                        draft=draft, lyrics=words))
         if draft:
-            return dict(**result, variants=records, movement=patterns)
+            notes = {field: {q["file"]: q[field] for q in records if field in q} for field in ("coverage", "warnings")}
+            return dict(**result, variants=records, movement=patterns, **({} if words is None else {"lyrics": spoken}),
+                        **{field: found for field, found in notes.items() if found})
         for rec in records:
             rec["reviewSHA256"] = result
         return records
@@ -370,33 +656,73 @@ def comparison_source(src, path):
     with ZipFile(path) as z:
         files = chart_checks.map_files(z)
         info = parse(z.read(files["info.dat"]), "Info.dat")
-        audio = info.get("_songFilename") or (info.get("audio") or {}).get("songFilename")
-        require(filled(audio), "Missing song audio")
-        with z.open(files[audio.casefold()]) as stream:
-            return stage_media.key(name)+"-"+hashlib.file_digest(stream, "sha256").hexdigest()
+        return stage_media.key(name)+"-"+song_audio(z, files, info)
 
 
 def compare_folders(folders):
-    group, motion = [], []
+    group, motion, older = [], [], []
     for directory in folders:
         scope, active, _ = request.roster(directory)
         require(scope.get("task") != "chart", "Use --compare on stage work")
-        check(directory, final=True)
         rows = read(directory, REVIEW)
+        # A new map may be compared with an approved older one. This never completes either folder.
+        if settled(directory, active, rows):
+            older.append(str(directory))
+            check(directory, recheck=True)
+        else:
+            require(not check(directory, final=True).get("blocked"), f"{directory}: finish the blocked songs before comparing")
         for k, src in active.items():
             place = quality_review.directory(directory, src["zip"])
             label = str(directory) + "/" + k
             source = comparison_source(src, directory / src["zip"])
-            group.append((label, source, rows[k], read(place, "review.json")))
+            group.append((label, source, rows[k], read(place, "review.json") if (place / "review.json").is_file() else None))
             motion.append((label, stage_media.key(source), directory / src["zip"]))
     quality_review.compare(group)
-    return dict(folders=len(folders), songs=len(group), motion=scene_review.shared_motion(motion),
-                passages=pattern_review.shared_passages(motion))
+    result = dict(folders=len(folders), songs=len(group), motion=scene_review.shared_motion(motion),
+                  passages=pattern_review.shared_passages(motion))
+    if older:
+        result.update(standard=OLD_STANDARD, olderFolders=older)
+    return result
 
 
-def check(folder, *, final=False, package=None, packages=None):
+def held(folder, song):
+    """The recorded reason when a worker stopped on this song, or None."""
+    try:
+        saved = quality_review.checkpoints(folder, song)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return next((q["next"] for q in saved.values() if "blocked" in (q["state"], q.get("recordedState"))), None)
+
+
+def level_note(path):
+    """Loudness for the report. The user may have asked for another level, so this never fails a map."""
+    try:
+        found = map_loudness.process(path, check=True)["input"]
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+        return "unverified: loudness could not be measured"
+    said = f"{found['integrated_lufs']:g} LUFS, peak {found['true_peak_dbtp']:+g} dBTP"
+    return said + ("" if found["status"] == "matched" else ". Below target because of peaks" if found["status"] == "peak_limited"
+                   else f". Outside the default target ({map_loudness.Policy.target:g} LUFS). Adjust again unless the user chose or kept this level")
+
+
+def video_note(source, row):
+    """Say when a real video was assigned and then left aside."""
+    if source["kind"] == "audio":
+        return "no video"
+    choice = row["decision"]
+    if choice == "skip" and source["kind"] != "still":
+        return "video not used: " + row["reason"].strip()
+    return dict(use="plays the video", reference="follows the video scenes", skip="still image, not followed").get(
+        choice, "deferred: " + str(row.get("blocker", "")).strip())
+
+
+def check(folder, *, final=False, package=None, packages=None, recheck=False):
+    """New standards apply unless recheck is asked for. A recheck reads an approved ZIP and completes nothing."""
     scope, active, stamps = request.roster(folder)
     charts = scope.get("task") == "chart"
+    if recheck:
+        require(not charts, "Chart-only work has one standard. Use --final")
+        final = True
     if final:
         require(charts == (packages is not None), "Only chart work requires a separate --packages folder")
         if charts:
@@ -407,23 +733,33 @@ def check(folder, *, final=False, package=None, packages=None):
     rows = read(folder, REVIEW)
     errors = [f"{k}: unexpected review" for k in rows if k not in active]
     decisions = {choice: [] for choice in (("chart",) if charts else OUTCOMES)}
-    variants, comparisons = {}, []
+    variants, comparisons, blocked = {}, [], {}
     for key, source in active.items():
         try:
             require(key in rows, "Missing decision")
             row = rows[key]
-            # Existing approved packages remain verifiable. New stage saves and inspections
-            # already require full evidence. Never accept a half-written coverage record.
-            complete = final and not charts and isinstance(row.get("lyrics"), dict) and "coverage" in row["lyrics"]
-            decision = check_row(folder, source, row, stamps[key], scope, complete=complete)
+            if recheck:
+                require(NEW not in row, "This stage was started with the current tools. Use --final")
+                require(approval(folder, source), "No approval or installation record matches this ZIP. "
+                        "It changed after approval or was never approved, so use --final")
+            # A missing marker or lyric record never selects the older standard. Only --recheck does.
+            complete = final and not charts
+            if recheck:
+                complete = isinstance(row.get("lyrics"), dict) and "coverage" in row["lyrics"]
+            decision = check_row(folder, source, row, stamps[key], scope, complete=complete, legacy=recheck)
             if final:
-                variants[key] = check_package(destination, source, row, scope, key, materials=folder)
+                variants[key] = check_package(destination, source, row, scope, key, materials=folder, legacy=recheck)
             if not charts:
                 proof = quality_review.directory(folder, source["zip"])
-                comparisons.append((key, source["audio"], row, read(proof, "review.json") if final else None))
+                judged = final and (not recheck or (proof / "review.json").is_file())
+                comparisons.append((key, source["audio"], row, read(proof, "review.json") if judged else None))
             decisions[decision].append(key)
         except (OSError, ValueError, BadZipFile, RuntimeError, OverflowError, TypeError, KeyError) as err:
-            errors.append(f"{key} ({source['zip']}): {err}")
+            reason = None if recheck else held(folder, key)
+            if reason:
+                blocked[key] = f"{reason} ({err})"
+            else:
+                errors.append(f"{key} ({source['zip']}): {err}")
     if final:
         planned = {src["zip"].casefold() for src in active.values()}
         for path in destination.iterdir():
@@ -434,15 +770,38 @@ def check(folder, *, final=False, package=None, packages=None):
     if package is not None:
         match = next((k for k, src in active.items() if (destination / src["zip"]).samefile(package)), None)
         require(match is not None, "Package missing from source list")
+        require(match not in blocked, f"{match}: recorded as blocked. {blocked.get(match)}")
         return dict(song=match, decision=rows[match].get("decision", "chart"), reviewSHA256=fingerprint(rows),
-                    requestSHA256=fingerprint(scope), variants=variants[match])
-    result = dict(phase="final" if final else "plan", mode=scope["mode"], delivery=scope["delivery"],
+                    requestSHA256=fingerprint(scope), variants=variants[match],
+                    **(dict(standard=OLD_STANDARD) if recheck else {}))
+    result = dict(phase="recheck" if recheck else "final" if final else "plan", mode=scope["mode"], delivery=scope["delivery"],
                   requested=len(scope["items"]), excluded=scope.get("exclude", []), songs=len(active),
                   byDecision=decisions, counts={k: len(ids) for k, ids in decisions.items()})
+    if blocked:
+        # The other songs can be delivered. The request as a whole stays unfinished.
+        result.update(phase="partial" if final else "plan", completed=False, blocked=blocked,
+                      finished=list(variants) if final else [k for k in active if k not in blocked])
+    if recheck:
+        result.update(standard=OLD_STANDARD, completed=False)
+    elif final and not charts:
+        for field in ("lyrics", "visibility", "height", "environment"):
+            result[field] = {k: charts_[0][field] for k, charts_ in variants.items()}
+        result["video"] = {k: video_note(active[k], rows[k]) for k in variants}
+    if final and not recheck:
+        for field in ("mods", "beatZero", "listening", "originalChart"):
+            if notes := {k: charts_[0][field] for k, charts_ in variants.items() if field in charts_[0]}:
+                result[field] = notes
+        result["loudness"] = {k: level_note(destination / active[k]["zip"]) for k in variants}
     if final:
+        for field in ("coverage", "warnings"):
+            notes = {k: {q["file"]: q[field] for q in charts_ if field in q} for k, charts_ in variants.items()}
+            if any(notes.values()):
+                result[field] = {k: v for k, v in notes.items() if v}
+        if alone := {k: charts_[0]["solo"] for k, charts_ in variants.items() if "solo" in charts_[0]}:
+            result["solo"] = alone
         result.update(variantCount=sum(map(len, variants.values())), variants=variants)
-        if len(active) > 1:
-            paths = [(k, stage_media.key(s["audio"]), destination / s["zip"]) for k, s in active.items()]
+        if len(variants) > 1:
+            paths = [(k, stage_media.key(s["audio"]), destination / s["zip"]) for k, s in active.items() if k in variants]
             if not charts:
                 result["motion"] = scene_review.shared_motion(paths)
             result["passages"] = pattern_review.shared_passages(paths)
@@ -460,7 +819,12 @@ def for_install(package, requested, *, existing_map=False, chart_review=None):
         require(not requested and not present, "Separate chart materials from map ZIPs")
         return check(chart_review, final=True, package=package, packages=folder)
     require(requested or present, "No request records. Use --existing-map only for an import or a limited existing-map edit")
-    return check(folder, final=True, package=package)
+    scope, active, _ = request.roster(folder)
+    rows = read(folder, REVIEW)
+    # Reinstalling the very ZIPs that were installed before keeps the standard they were approved under.
+    again = (scope.get("task") != "chart" and settled(folder, active, rows) and
+             all((folder / (src["zip"] + ".installed.json")).is_file() for src in active.values()))
+    return check(folder, final=True, package=package, recheck=again)
 
 
 def brief_result(result):
@@ -496,6 +860,8 @@ def main():
     modes.add_argument("--inspect", metavar="SONG", help="Check a merged song and print a private review draft")
     modes.add_argument("--compare", type=Path, nargs="+", help="Also compare completed stage folders")
     modes.add_argument("--final", action="store_true", help="Compare every ZIP, chart and decision")
+    modes.add_argument("--recheck", action="store_true",
+                       help="Read-only look at an unchanged ZIP approved before the current checks. Never a completion")
     modes.add_argument("--fetch", action="store_true", help="Retry acquisition in an unattended batch")
     parser.add_argument("--unattended", action="store_true", help="Fetch all assigned footage at init or refresh")
     parser.add_argument("--packages", type=Path, help="Chart-only final ZIP directory")
@@ -509,7 +875,7 @@ def main():
     parser.add_argument("--brief", action="store_true", help="Compact plan, inspection, comparison or final output")
     args = parser.parse_args()
     if args.brief and (args.capture or args.init or args.refresh or args.fetch or args.editions):
-        parser.error("--brief supports the plan, --inspect, --compare and --final")
+        parser.error("--brief supports the plan, --inspect, --compare, --recheck and --final")
     if args.unattended and not (args.init or args.refresh):
         parser.error("Use --unattended with --init or --refresh. Use --fetch to retry")
     if args.packages and not (args.final or args.inspect):
@@ -535,11 +901,14 @@ def main():
         elif args.compare:
             result = compare_folders([args.folder, *args.compare])
         else:
-            result = check(args.folder, final=args.final, packages=args.packages)
+            result = check(args.folder, final=args.final, packages=args.packages, recheck=args.recheck)
         if args.brief:
             print(json.dumps(brief_result(result), ensure_ascii=False, separators=(",", ":")))
         else:
             print(json.dumps(result, indent=2, ensure_ascii=False))
+        if result.get("blocked"):
+            print("Not complete. Blocked songs: " + ", ".join(result["blocked"]), file=sys.stderr)
+            sys.exit(3)
     except (OSError, ValueError, OverflowError, KeyError, TypeError, BadZipFile) as error:
         parser.error(str(error))
 

@@ -26,7 +26,8 @@ REFERENCE = dict(decision="reference", edit="different", at=43, scene="편집본
                  comparison="Playing the short video would leave the full-length outro dark.")
 SKIP = dict(decision="skip", edit="same", at=23, scene="Large lyrics fill the screen",
             reason="The text competes with the notes.", stage="Chroma frames the outer lanes.",
-            comparison="Side lighting preserves the rhythm without the central text.")
+            comparison="Side lighting preserves the rhythm without the central text.",
+            lyrics=dict(mode="uncertain", reason="The voice is buried and no line could be read"))
 DEFER = dict(decision="defer", blocker="permission", reason="Video access unavailable",
              stage="Chroma follows the chorus.", fallback="Amber sweep at the chorus entrance")
 CONFIG = dict(videoID="DemoMovie01", offset=-2000)
@@ -40,7 +41,8 @@ def package(path, cinema=None):
     info = {"_version": "2.1.0", "_songFilename": "song.egg", "_coverImageFilename": "cover.png",
             "_difficultyBeatmapSets": [{"_beatmapCharacteristicName": "Standard",
                                          "_difficultyBeatmaps": [{"_difficulty": "Expert",
-                                                                 "_beatmapFilename": "Expert.dat"}]}]}
+                                                                 "_beatmapFilename": "Expert.dat",
+                                                                 "_noteJumpMovementSpeed": 16}]}]}
     with ZipFile(path, "w") as z:
         z.writestr("Info.dat", json.dumps(info))
         z.writestr("song.egg", b"audio")
@@ -92,6 +94,8 @@ class ReviewCases:
         self.assertEqual(result.returncode == 0, ok, output)
 
     def init(self, video=VIDEO, **extra):
+        if video.get("decision") == "use":  # Playing the clip itself belongs to an explicit request.
+            self.batch["11"]["required"] = True
         save(self.sources, self.batch)
         self.record_request()
         self.cli("--init")
@@ -141,7 +145,7 @@ class ReviewCases:
     def test_incomplete_analysis(self):
         rows = self.init(REFERENCE)
         self.cli()
-        for key, field in [("1", "reason"), ("1", "stage"), ("11", "stage"), ("11", "comparison"),
+        for key, field in [("1", "reason"), ("1", "stage"), ("11", "stage"),
                            ("11", "at"), ("11", "edit"), ("11", "scene")]:
             with self.subTest(song=key, field=field):
                 altered = json.loads(json.dumps(rows))
@@ -186,7 +190,7 @@ class ReviewCases:
         rows = self.init()
         for change in [dict(sync=[[2, 0], [32, 30]]), dict(sync=[[2, 0], [32, 30], [62, 55]]),
                        dict(sync=[[2, 0], [2, 0], [62, 60]]), dict(sync=[[2, 0], [32, 30], [62, float("nan")]]),
-                       dict(offsetMs=2000), dict(fallback=" "), dict(comparison=" ")]:
+                       dict(offsetMs=2000), dict(fallback=" ")]:
             with self.subTest(change=change):
                 save(self.review, {**rows, "11": {**rows["11"], **change}})
                 self.cli(ok=False)
@@ -304,7 +308,7 @@ class ReviewCases:
 
         judge(self)
 
-        def changed():
+        def changed(*_):
             rows["11"]["reason"] = "Revised framing after the last shot."
             save(self.review, rows)
 
@@ -414,7 +418,7 @@ class ReviewCases:
             for field in ("decision", "stage", "reason"):
                 self.assertEqual(retried[song][field], rows[song][field])
         run(ok=False)
-        self.complete(retried["3"], dict(REFERENCE, at=5))
+        self.complete(retried["3"], dict(REFERENCE, at=5, lyrics=SKIP["lyrics"]))
         save(self.review, retried)
         run("--fetch")
         unchanged = json.loads(self.review.read_text(encoding="utf-8-sig"))
@@ -562,6 +566,7 @@ class ReviewCases:
         save(self.sources, self.batch)
         with self.assertRaises(ValueError):
             check()
+        self.batch["11"]["required"] = True
         rows = self.init({})
         with self.assertRaises(ValueError):
             check()

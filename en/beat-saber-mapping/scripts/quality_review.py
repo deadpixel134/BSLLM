@@ -1,5 +1,6 @@
 """Tie a coordinator's observations to a real build. Never auto-approve artistic judgements."""
 from pathlib import Path
+from zipfile import BadZipFile, ZipFile
 
 if __package__:
     from .preview_media import SUFFIXES, visual
@@ -115,6 +116,68 @@ def merged_files(saved, roles, path):
                         require(same, f"The reviewed {key} changed during the merge")
 
 
+def original_map(saved, needed=False):
+    """The map as it was before this work, handed over with the brief: Info.dat and each difficulty slot. None without one."""
+    found = [Path(f) for f in saved.get("brief", {}).get("files", {}) if f.casefold().endswith(".zip")]
+    require(len(found) < 2 or not needed, "Hand over exactly one original map ZIP with the brief")
+    try:
+        with ZipFile(found[0]) as z:
+            members = chart_checks.map_files(z)
+            info = req.parse(z.read(members["info.dat"]), "Info.dat")
+            return info, {(mode, diff): (entry, req.parse(z.read(members[name.casefold()]), name))
+                          for mode, diff, _, name, entry in chart_checks.bindings(info)}
+    except (OSError, ValueError, KeyError, IndexError, BadZipFile) as error:
+        require(not (needed and found), f"The original map ZIP cannot be read: {error}")
+        return None
+
+
+def kept_chart(original, archive, files, info):
+    """Stage-only work leaves the notes alone."""
+    if not original:
+        return "unverified: the brief has no original map ZIP to compare the notes with"
+    before, old = original
+    require(all((before.get(k) or 0) == (info.get(k) or 0) for k in ("_beatsPerMinute", "_songTimeOffset")),
+            "The original map's BPM or song offset changed")
+    slots = {(mode, diff): (label, name, entry) for mode, diff, label, name, entry in chart_checks.bindings(info)}
+    for slot in slots.keys() & old.keys():
+        (_, name, entry), (past, chart) = slots[slot], old[slot]
+        jump = [k for k in ("_noteJumpMovementSpeed", "_noteJumpStartBeatOffset", "noteJumpMovementSpeed",
+                            "noteJumpStartBeatOffset") if (past.get(k) or 0) != (entry.get(k) or 0)]
+        require(not jump, f"{name}: note jump settings differ from the original map")
+        require(chart_checks.gameplay_id(chart) == chart_checks.gameplay_id(
+            req.parse(archive.read(files[name.casefold()]), name)),
+                f"{name}: notes, walls or timing differ from the original map. Stage-only work keeps them")
+    return ("notes, walls, timing and note speed match the original" +
+            "".join(f". Difficulty not in the original: {slots[k][0]}" for k in slots if k not in old) +
+            "".join(f". Difficulty missing from the package: {mode}/{diff}" for mode, diff in old if (mode, diff) not in slots))
+
+
+def recording(folder, song):
+    """The finished recording registered for this song, or None. mapping_progress.py writes it."""
+    path = folder.resolve() / "mapping-progress" / fingerprint(song) / "recording.json"
+    return req.read(path.parent, path.name) if path.is_file() else None
+
+
+def checkpoints(folder, song):
+    """Saved role records of one song, stale ones included."""
+    if __package__:
+        from .mapping_progress import Progress
+    else:
+        from mapping_progress import Progress
+    return Progress(folder, song).states
+
+
+def listening(saved):
+    """Which worker heard the song and which one only measured it."""
+    said = []
+    for role, word in (("chart", "Chart"), ("stage", "Stage")):
+        if role in saved:
+            entry = saved[role]
+            said.append(f"{word}: " + ("listened, " + entry["heard"] if "heard" in entry else
+                                       "analyzed with tools only, " + entry["analyzed"] if "analyzed" in entry else "no record"))
+    return " / ".join(said)
+
+
 def handoffs(folder, song, scope, path):
     if __package__:
         from .mapping_progress import Progress
@@ -134,17 +197,26 @@ def handoffs(folder, song, scope, path):
         who = saved[role].get("agent")
         require(req.filled(who), f"{song}: identify the {role} worker via --agent")
         workers.add(who.strip().casefold())
-    require(len(workers) == len(roles), f"{song}: identify distinct chart and stage workers")
+    solo = None
+    if len(workers) < len(roles):
+        solo = saved["brief"].get("solo")
+        require(solo and not scope.get("separateWorkers"), f"{song}: identify distinct chart and stage workers. Only where "
+                "nobody else can be assigned, one worker may do both on record. See references/handoffs.md")
+        require(distinct(*(saved[role].get("checked") for role in roles)),
+                f"{song}: one worker did both parts. Review each finished part on its own and record both with --checked")
     if len(roles) == 2:
         a, b = (set(saved[k]["files"]) for k in roles)
         require(a - b and b - a, f"{song}: each worker must supply their own output")
     merged_files(saved, roles, path)
-    return fingerprint({key: saved[key] for key in required})
+    return fingerprint({key: saved[key] for key in required}), solo
 
 
-def sides(folder, path, song, scope, row, records):
+def sides(folder, path, song, scope, row, records, lyrics=None):
     roles = req.roles(scope)
-    rid = handoffs(folder, song, scope, path)
+    rid, solo = handoffs(folder, song, scope, path)
+    if solo:
+        for rec in records:
+            rec["solo"] = "one worker covered chart and stage: " + solo.strip()
     proof = list(proof_files(folder, path.name))
     images = {p.name: scene_review.digest(p) for p in proof[1:]}
     # Ratings and recurrence notes arrive after inspection. All artistic decisions are bound.
@@ -155,11 +227,23 @@ def sides(folder, path, song, scope, row, records):
         template["play"] = {q["file"]: dict(beat=None, finding="") for q in records}
     if "stage" in roles:
         selected = row["lyrics"].get("beat", row["scenes"][0]["beat"])
-        template["stage"] = dict(beat=selected, observed="", fit="", readability="",
+        # An empty screen is allowed. It is reported as unseen occlusion, never as a pass.
+        template["stage"] = dict(beat=selected, observed="", fit="", readability="", screen="",
                                  comparison=dict(beat=None, alternative="", judgment=""))
         if row["lyrics"]["mode"] in ("stage", "video"):
             template["stage"]["words"] = ""
+        if lyrics is not None:
+            template["lyrics"] = lyrics
     return proof[0], template
+
+
+def seen(stage):
+    """A real capture or render needs a time. Layout calculations alone stay unverified."""
+    note = stage.get("screen")
+    require(note is None or isinstance(note, str), "Describe the viewed game capture or render in stage.screen")
+    if note and prose(note) and any(c.isdigit() for c in note):
+        return "seen on screen: " + note.strip()
+    return "visibility unverified"
 
 
 def norm(value):
@@ -170,12 +254,12 @@ def distinct(*texts):
     return all(map(prose, texts)) and len({norm(t) for t in texts}) == len(texts)
 
 
-def assess(folder, path, song, scope, row, records, attacks, *, draft=False):
-    place, form = sides(folder, path, song, scope, row, records)
+def assess(folder, path, song, scope, row, records, attacks, *, draft=False, lyrics=None):
+    place, form = sides(folder, path, song, scope, row, records, lyrics)
     if draft:
         return dict(saveAs=str(place), review=form)
     data = req.read(place.parent, place.name)
-    for field in ("song", "sha256", "basis", "previews"):
+    for field in ("song", "sha256", "basis", "previews", *(("lyrics",) if "lyrics" in form else ())):
         require(data.get(field) == form[field],
                 f"{song}: changed {field}. Inspect the current build, do not transfer approval")
     require(data.get("decision") == "accept" and prose(data.get("method")),
@@ -214,7 +298,10 @@ def assess(folder, path, song, scope, row, records, attacks, *, draft=False):
                      or any(comp["beat"] in points for points in attacks.values())
                      or any(comp["beat"] in p["beats"] for q in records for p in q.get("repeatCandidates", [])))
                 and distinct(comp.get("alternative"), comp.get("judgment")),
-                "Compare the weakest or recurring passage with a more developed option at a real beat")
+                "Compare the busiest or most repeated passage with a pared-down version at a real beat. "
+                "Keep the simpler one when the scene still reads")
+        for rec in records:
+            rec["visibility"] = seen(stage)
     return fingerprint(data)
 
 

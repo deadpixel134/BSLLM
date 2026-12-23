@@ -75,7 +75,7 @@ def assessment(args, rows):
         metrics["stars"] = dict(relation="unknown", confirmationRequired=False)
     required = requirement_status(average=average, minimum=args.min_nps,
                                   stars=args.required_stars, estimate=args.estimate)
-    return dict(metrics=metrics, requirements=required,
+    return dict(metrics=metrics, requirements=required, borderline=required.get("stars") == "uncertain",
                 confirmationRequired=any(m["confirmationRequired"] for m in metrics.values()),
                 requirementsMet=all(s == "met" for s in required.values()) if required else None)
 

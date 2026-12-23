@@ -17,17 +17,27 @@ python -B scripts/music_analysis.py song.egg --bpm 160 --origin 4.62 --span 4 --
 
 ## Find and time lyrics
 
-Look for official words, video descriptions, visible lettering and captions for this edit. Try another route if one is missing or unreliable. For an authorized assigned video, adapt the original language below. Distinguish auto-captions, translations and rolling duplicates.
+Start from the text. Compare official lyrics, the video description, lettering on screen and captions for this edit. Keep auto-captions, translations and rolling duplicates apart. Write one line per sung line, in order, returns and short replies included. **Never print full lyrics in chat or the terminal.** Send the output of commands such as `lyric_sync.py` to a file.
+
+**Take the time from the first source that works**, and pass only unresolved lines to the next. If you can hear, fit every line by ear.
+
+1. **Captions or synchronized lyrics** for this edit, moved by a confirmed constant offset.
+2. **Speech recognition or forced alignment** on the map mix or aligned vocals. Keep the wording of the text and take only the times.
+3. **Spectrogram of separated vocals** in ten-second pieces. Stacked horizontal lines switch on where a line starts, last as long as a held note and break at a breath.
+4. **Spectrogram of the full mix** only when vocals cannot be separated. It is less reliable, so use quiet accompaniment and returning choruses as anchors.
+
+A spectrogram cannot tell you the words. Without a text, leave the line as `null` instead of inventing it. **Only lines fitted by ear are confirmed.** List the others in `estimated`, name the method in `lyrics.reason` and give their times in the final message. At the end, go through the whole recording and look for a line wherever a voice is heard or seen. The code cannot find lines missing from your reference.
 
 ~~~sh
 yt-dlp --ignore-config --no-playlist --skip-download --no-overwrites --write-description --write-subs --write-auto-subs --sub-langs "ja,ja-orig" --sub-format vtt --retries 2 -o "work/%(id)s.%(ext)s" -- URL
 python -B scripts/stage_sync.py song.egg video.mp4 > sync.json
-python -B scripts/lyric_sync.py song.ja.vtt --sync sync.json --bpm 160 --seconds 9 16
-python -B scripts/lyric_sync.py song.lrc --shift 2 --bpm 160
-python -B scripts/lyric_sync.py words.json --shift 0 --words --text performed.txt --bpm 160
+python -B scripts/lyric_sync.py song.ja.vtt --sync sync.json --bpm 160 --seconds 9 16 > work/lines.json
+python -B scripts/lyric_sync.py song.lrc --shift 2 --bpm 160 > work/lines.json
+python -B scripts/lyric_sync.py words.json --shift 0 --words --text performed.txt --bpm 160 > work/lines.json
+ffmpeg -ss 30 -t 10 -i vocals.ogg -lavfi showspectrumpic=s=1600x800:stop=5000 work/voice-30.png
 ~~~
 
 - Use UTF-8 VTT, SRT or synchronized lyrics (LRC). With [video timing](stage-tools.md), cues crossing a cut or outside a single verified interval stay unresolved. Use `--shift` (map minus source seconds) only for a confirmed constant offset. Positive LRC offset advances display. Check sign and edit.
 - For missing or loose timing, try available speech recognition or forced alignment on the map mix or aligned vocals. For example, with local Whisper ready, use `whisper vocals.ogg --word_timestamps True --output_format json --output_dir work`. Respect installation and download limits. ASR JSON uses start/end/text in `segments`. With `--words`, supply words entries with word/start/end or [word, start, end, …].
 - `--text` matches performed lines in order against timed cues. Include each reprise and short answer on its own line. This is text matching. Check pronunciation separately. Inspect gaps between zero-based `cueRange` indices, partial matches, repeated lines and overlapping harmonies. Omit `--seconds` to see unresolved lines. Even with zero `unresolved`, wording and time remain estimates.
-- Check wording separately from vocal onset, sustain and breath. Without direct listening, compare separated vocal attacks and levels, word estimates and visible articulation. Captions may lead the voice. Avoid invented words or beats. Send the verified complete sequence to [lyric_reference](stage-review.md#check-the-complete-vocal-sequence-when-showing-lyrics) and derive actual display independently. Keep source text and working files out of review records and the map ZIP.
+- Check wording separately from vocal onset, sustain and breath. Without direct listening, compare separated vocal attacks and levels, word estimates and visible articulation. Captions may lead the voice. Avoid invented words or beats. Convert seconds to map beats and save the lines as `DIR/lyrics/<ZIP name without .zip>.sung.json`, with `estimated` as line numbers, `"all"` or `[]`. The [comparison with the finished stage](stage-review.md#check-every-sung-line) uses this file. Keep source text and working files out of review records and the map ZIP.

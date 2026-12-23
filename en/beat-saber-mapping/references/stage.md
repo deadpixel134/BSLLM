@@ -6,17 +6,15 @@ For a new stage or major redesign, begin the [stage review](stage-review.md). Fo
 
 Use the actual shot’s palette, setting, subject, mood and movement at this phrase. Read cuts against entrances, accents and rests. Even a still image can supply color and motifs while the music suggests motion. Distinguish missing assigned footage from a song without an MV.
 
-**For vocals without an MV, build from [the words](music-analysis.md#find-and-time-lyrics) and their emotional progression.** A change in the singer’s sense of distance can reshape space, colors, props and transitions even without lettering. Follow consonants, breaths, accents and accompaniment with type and surrounding movement when useful. Avoid literal illustration of every line. For instrumentals use timbre, rhythm, lead parts and structure.
+**For vocals without an MV, take color and mood from the cover art and build from [the words](music-analysis.md#find-and-time-lyrics) and their emotional progression.** A change in the singer’s sense of distance can reshape space, colors, props and transitions even without lettering. Follow consonants, breaths, accents and accompaniment with type and surrounding movement when useful. Avoid literal illustration of every line. For instrumentals use timbre, rhythm, lead parts and structure.
 
-## Compare Cinema and original staging
+## Choose the simplest combination
 
-Compare playback, a reinterpretation of the footage and an audio-led stage for the same phrase. Assign each effect a musical or visual role. Choose by readability and fit, without ranking mods, scoring them or setting quotas.
+Write one sentence about what should remain of the scene, then **stop at the simplest combination that conveys it**. Built-in lights alone can be enough. The usual choice is Noodle Extensions + Chroma. Before adding Vivify, name the depth, material or change of space that would be lost without it, and use it only in those passages. Do not widen it to the backdrop for convenience. Check that you can build a bundle in this environment. **Without Unity, do not claim to use Vivify.** Make the closest version with Noodle Extensions + Chroma and tell the user what is missing.
 
-**Choose the setup that conveys the musical accents and the intended scene clearly.** Deliberate pauses and open space can carry a phrase. Avoid judging quality by mod count or effect complexity.
+Play footage with Cinema only on songs where the user asked for it. There, a screen and room lighting can respond to the same vocal cue. If effects hide one another or split attention, adjust that passage.
 
-Add or switch tools when they bring out the phrase. A screen and room lighting can respond to the same vocal cue. Adjust effects if they obscure one another or split attention. Remove a mod only if no other passage or difficulty still needs it.
-
-Cinema alone might carry a skyline shot. Chroma could add a pulse if the shot holds through a separate drum accent. If the video omits a verse, use its palette to build a skyline with Vivify and Noodle Extensions. A plain light sweep may work best when the footage competes with the notes. Verify the environment and available mods.
+Deliberate pauses and open space can carry a phrase. The backdrop need not be full all the time. Peaks such as a drop or the last chorus should still show the full strength of the music. Never judge quality by the number of mods or effects.
 
 | Approach | A useful first test |
 | --- | --- |
@@ -32,11 +30,11 @@ Follow the [Heck animation reference](https://github.com/Aeroluna/Heck/wiki/Anim
 
 Compare focus, breadth and depth around an entrance, peak, breath and return. A held composition can still answer a riff with a short gesture while the larger shape develops over the phrase. Let the vocal introduce a shape, the backing sound answer near the relevant hand and a sustained line carry the transition. For a repeated hook, retain one recognizable element and vary its motion with the change in arrangement. During a rapid subdivision, hold the background steady enough for arrows to stay legible. Dim the previous cue before the most important new one.
 
-If using lyrics, cover [the full recorded vocal](stage-review.md#check-the-complete-vocal-sequence-when-showing-lyrics) with authorized text, including repeated lines. Wrap long lines at phrase boundaries. Use word accents where the meaning and the singer or video draw attention. [Hold, repeat or vary](lyric-transitions.md) the response as the song suggests. Check glyph coverage, contrast and how long the line can be read. When words are sparse, let a [musical prop](musical-objects.md) carry the instrumental response. For unclear samples, follow the agreed approach to transcription or let light, particles and lasers carry the rhythm.
+For vocal songs cover [every sung line](stage-review.md#check-every-sung-line) with authorized text, including repeated lines. Wrap long lines at phrase boundaries. Use word accents where the meaning and the singer or video draw attention. [Hold, repeat or vary](lyric-transitions.md) the response as the song suggests. Check glyph coverage, contrast and how long the line can be read. When words are sparse, let a [musical prop](musical-objects.md) carry the instrumental response. For unclear samples, follow the agreed approach to transcription or let light, particles and lasers carry the rhythm.
 
-Use [middle-distance staging](stage-focus.md) for a recognizable subject. A background shape may continue behind the center of the lane and both HUD panels. Preserve the visible detail and review actual depth. For a short ray that appears disconnected at the edge, extend it from a distant root toward the near sides. If a beam, frame or ceiling blocks a subject, identify which layer it belongs to. Try Big Mirror or FitBeat, then remove only a verified obstruction while preserving the lights, laser rotations, controller paths and event data. Check [each difficulty separately](stage-readability.md).
+Use [middle-distance staging](stage-focus.md) for a recognizable subject. A background shape may continue behind the center of the lane and both HUD panels. Preserve the visible detail and review actual depth. For a short ray that appears disconnected at the edge, extend it from a distant root toward the near sides. If a beam, frame or ceiling blocks a subject, identify which layer it belongs to. Follow the [environment rule](stage-focus.md#keep-the-lights-and-lasers) and preserve the lights, laser rotations, controller paths and event data. Check [each difficulty separately](stage-readability.md).
 
-For Vivify work, plan the bundle alongside the Noodle Extensions timeline when compatible with the agreed setup. Keep Chroma and other requirements tied to the actual effects. For a stationary scene, preserve the player's view and movement settings. Use the [tools](stage-tools.md) to check a representative stage before exporting the full song.
+For Vivify work, plan the bundle alongside the rest of the timeline. Keep Chroma and other requirements tied to the actual effects. For a stationary scene, preserve the player's view and movement settings. Use the [tools](stage-tools.md) to check a representative stage before exporting the full song.
 
 ## Validate intensity
 

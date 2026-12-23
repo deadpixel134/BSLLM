@@ -8,11 +8,11 @@ from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
 if __package__:
-    from .bar_review import ARROWS
+    from .bar_review import ARROWS, check_bpm
     from .flow_review import decode, finite
     from .tech_phrase import clock
 else:
-    from bar_review import ARROWS
+    from bar_review import ARROWS, check_bpm
     from flow_review import decode, finite
     from tech_phrase import clock
 
@@ -187,6 +187,7 @@ def main():
     p.add_argument("--limit", type=int, default=5)
     args = p.parse_args()
     try:
+        check_bpm(args.path, args.member, args.bpm)
         result = compare(load(args.path, args.member), args.start, args.end, args.bpm,
                          args.tolerance_ms, args.limit, args.target)
         print(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=2))

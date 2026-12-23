@@ -5,6 +5,7 @@ import argparse
 import copy
 import json
 import math
+import os
 from pathlib import Path
 import re
 
@@ -17,6 +18,10 @@ PROFILES = {
 }
 COMMON = ("CoreLighting", "LightEffects", "LightWithIdManager", "FrontLights",
           "BSBakedLightingLightWithIds", "PlayersPlace")
+CACHE = Path(os.environ.get("LOCALAPPDATA") or Path.home()/".cache") / "beat-saber-mapping/env"
+GROUPS = ("structure", "floor", "spectrum")
+# Names that carry light, score panels or the player's own platform. These are never offered.
+KEEP = re.compile("Light|Laser|HUD|PlayersPlace|Ring|Neon|Bloom|Tube|Logo|Projector|Static Batch", re.I)
 def numbered(label,count):
     return (label,)+tuple(f"{label} ({i})" for i in range(1,count))
 
@@ -28,6 +33,59 @@ PROTECTED = {
     FIT: COMMON + ("NarrowGameHUD","PanelsLightsTrackLaneRings","BigCenterLightsTrackLaneRings")
          + numbered("RotatingLasersPair",8),
 }
+
+
+def scene(environment):
+    """Paths, meshes and lights read from the local game by stage_backdrop_env.py. None without that file."""
+    try:
+        data = json.loads((CACHE/f"{environment}.json").read_text(encoding="utf-8"))
+        return data if data.get("format") == 3 and data["environment"] == environment else None
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def child(path):
+    """The direct child of Environment this path belongs to."""
+    found = re.search(r"(?:^|\])Environment\.\[\d+\]([^.]+)", path)
+    return found[1] if found else None
+
+
+def removable(environment):
+    """Direct children with a solid body, and how many built-in lights would go dark with each."""
+    data = scene(environment)
+    if data is None:
+        return {}
+    names = {child(m["path"]) for m in data["meshes"] if m["active"]} - {None}
+    lamps = [child(t["path"]) for t in data["tubes"] if t["active"] and t["id"]]
+    return {n: lamps.count(n) for n in sorted(names) if not KEEP.search(n)}
+
+
+def profile(environment):
+    """Checked names for the two known environments, otherwise names found in the extracted scene."""
+    if environment in PROFILES:
+        return PROFILES[environment]
+    names = removable(environment)
+    if not names:
+        raise ValueError(f"{environment}: unknown structure. Run stage_backdrop_env.py GAME_ROOT {environment} once.")
+    known = dict(structure=("Construction","TrackConstruction"), floor=("TrackMirror","Floor","FloorMirror","Mirror"),
+                 spectrum=("Spectrograms",))
+    return {g: next(n for n in options if n in names) for g, options in known.items() if any(n in names for n in options)}
+
+
+def target(environment, group):
+    """A group word, or the exact name of one structure listed by --list."""
+    named = profile(environment)
+    if group in named:
+        return named[group]
+    if group in removable(environment):
+        return group
+    raise ValueError(f"{group} is not a removable structure of {environment}. See the names with --list.")
+
+
+def protected(environment):
+    if environment in PROTECTED:
+        return PROTECTED[environment]
+    return sorted({child(p) for p in scene(environment)["paths"]} - {None} - removable(environment).keys())
 
 
 def accent(chart, start, end, *, event_type, light_id, width=.03, intensity=.45, fog=.05):
@@ -73,11 +131,11 @@ def accent(chart, start, end, *, event_type, light_id, width=.03, intensity=.45,
 def selectors(groups=(), *, environment=MIRROR):
     """Allow a clean environment switch without removals. Reject broad selectors."""
     groups = list(groups)
-    if (environment not in PROFILES or len(set(groups)) != len(groups)
-            or set(groups)-PROFILES[environment].keys()):
-        raise ValueError("Choose a supported environment and distinct non-light groups")
-    return [dict(id=r"(^|\])Environment\.\[\d+\]" + re.escape(PROFILES[environment][g]) + r"$",
-                 lookupMethod="Regex", active=False) for g in groups]
+    names = [target(environment, g) for g in groups] if groups else profile(environment) and []
+    if len(set(names)) != len(names):
+        raise ValueError("Name each structure once")
+    return [dict(id=r"(^|\])Environment\.\[\d+\]" + re.escape(n) + r"$",
+                 lookupMethod="Regex", active=False) for n in names]
 
 
 def inspect(groups=(), inventory=None, *, environment=MIRROR):
@@ -88,6 +146,12 @@ def inspect(groups=(), inventory=None, *, environment=MIRROR):
     rules = selectors(groups, environment=environment)
     result = dict(environment=environment, state="environment_unverified", selectors=rules,
                   renderVerified=False, lighting="unverified")
+    names = [target(environment, g) for g in groups]
+    known = scene(environment)
+    if known:
+        lamps = removable(environment)
+        result.update(lightsLost={n: lamps[n] for n in names if lamps.get(n)}, groupedLights=known["groupedTubes"])
+        inventory = inventory or dict(environment=environment, paths=known["paths"])
     if inventory is None:
         return result
     if not isinstance(inventory,dict) or inventory.get("environment") != environment:
@@ -100,22 +164,28 @@ def inspect(groups=(), inventory=None, *, environment=MIRROR):
         hits = [p for p in paths if re.search(rule["id"],p)]
         matches[group] = hits
         if not hits:
-            missing.append(PROFILES[environment][group])
-        if len(hits)>1:
+            missing.append(target(environment, group))
+        if len(hits)>1 and environment in PROFILES:
             unexpected += hits
         for hit in hits:
             disabled.update(p for p in paths if p==hit or p.startswith(hit+"."))
     def root(leaf):
         return [p for p in paths if re.search(r"(^|\])Environment\.\[\d+\]"+re.escape(leaf)+r"$",p)]
-    for name in PROTECTED[environment]:
+    for name in protected(environment):
+        if name in names:
+            continue            # asked for by its exact name
         found = root(name)
         if not found:
             missing.append(name)
-        if len(found)>1 or any(p in disabled for p in found):
+        if (len(found)>1 and environment in PROFILES) or any(p in disabled for p in found):
             unexpected+=found
     for path in disabled:
+        if child(path) in names and environment not in PROFILES or child(path) in groups:
+            continue            # its lights are counted in lightsLost
         if re.search("Light|Laser|HUD|PlayersPlace|Ring|Neon|Bloom|Tube", path.split("]Environment.")[-1], re.I):
             unexpected.append(path)
+    if "controls" in inventory and environment not in PROFILES:
+        raise ValueError("Component data is checked for Big Mirror and FitBeat only")
     if "controls" in inventory:
         controls = inventory["controls"]
         if not isinstance(controls,list) or not all(isinstance(c,dict) and c.get("path") in paths for c in controls):
@@ -174,7 +244,7 @@ def routing(chart):
         kind=e["et"]
         if kind in (12,13):
             moves.add(kind)
-        if kind not in range(5):
+        if kind not in (0,1,2,3,4,6,7,10,11):      # some environments also light on 6, 7, 10 and 11
             continue
         groups.add(kind)
         cd=e.get("customData") or {}
@@ -248,12 +318,18 @@ def apply(chart, info, groups=(), *, inventory=None):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--environment", choices=tuple(PROFILES), required=True)
-    p.add_argument("--group", dest="groups", choices=("structure","floor","spectrum"), action="append", default=[])
+    p.add_argument("--environment", required=True, help="e.g. BigMirrorEnvironment")
+    p.add_argument("--list", action="store_true", help="Structures that can be switched off, with the lights each one carries")
+    p.add_argument("--group", dest="groups", metavar="NAME", action="append", default=[],
+                   help="structure, floor, spectrum, or one exact name from --list")
     p.add_argument("--chart", type=Path, help="Inspect light IDs and event boxes in a v3 difficulty")
     p.add_argument("--inventory", type=Path, help="JSON with environment and paths from actual scene")
     a = p.parse_args()
     try:
+        if a.list:
+            profile(a.environment)
+            print(json.dumps(dict(environment=a.environment, groups=profile(a.environment), structures=removable(a.environment)), indent=2, ensure_ascii=False))
+            return 0
         inv = json.loads(a.inventory.read_text(encoding="utf-8-sig")) if a.inventory else None
         result = inspect(a.groups, inv, environment=a.environment)
         if a.chart:

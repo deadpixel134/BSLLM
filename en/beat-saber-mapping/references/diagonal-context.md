@@ -13,7 +13,7 @@ python -B scripts/diagonal_context.py New.zip --member ExpertPlusStandard.dat --
 python -B scripts/swing_time.py Draft.dat --bpm 150 --start 138 --end 146 --hand L
 ```
 
-Use [diagonal_context](../scripts/diagonal_context.py) to locate the run and [swing_time](../scripts/swing_time.py) to inspect the real intervals. For a supplied v1 local replay, add `--bsor play.bsor` to the last command on the matching v3 DAT beside legacy Info.dat. Verify its level hash, characteristic and difficulty. Limit replay claims to the actual recorded passage. Treat custom trajectories, dots, stacks, angle offsets and obscured turns individually.
+Use [diagonal_context](../scripts/diagonal_context.py) to locate the run and [swing_time](../scripts/swing_time.py) to inspect the real intervals. Reports over 120 rows are shortened to a summary with the fastest places. Narrow the range around those beats, or add `--all`. These tools stop when `--bpm` differs from the base BPM in Info.dat and name the value to use. For a supplied v1 local replay, add `--bsor play.bsor` to the last command on the matching v3 DAT beside legacy Info.dat. Verify its level hash, characteristic and difficulty. Limit replay claims to the actual recorded passage. Treat custom trajectories, dots, stacks, angle offsets and obscured turns individually.
 
 ## What the comparison suggests
 

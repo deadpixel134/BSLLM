@@ -52,8 +52,8 @@ python -B -X utf8 scripts/stage_scene.py references/tunnel-example.json
 #### 선택한 모드로 구현하기
 
 - **Chroma**를 골랐으면 예시처럼 `rgb`를 줘. 긴 발광 막대 또는 작은 발광 구를 만들고 충돌은 끈다.
-- **Vivify + Noodle Extensions**를 골랐으면 Vivify가 맡은 줄에서만 `rgb`를 빼고 `prefab`에 이번 곡의 번들에서 확인한 실제 프리팹 경로를 줘. [프리팹 생성과 해제](https://heck.aeroluna.dev/vivify/events/#instantiateprefab)를 각각 시작·끝 박에 기록해. 가운데가 원점인 단위 크기로 만들고 광선의 길이 축은 Z로 맞춰. 빛깔은 소재에서 정해. 자체 이동·회전·충돌은 꺼. 입자 시스템의 확산·잔존 입자와 발광 번짐은 프리팹에서 별도 검증해. 도구는 번들을 만들거나 경로의 존재를 검사하지 않아.
-- **Noodle로 통로의 움직임을 보완해.** 예를 들어 신스에 맞춰 양옆의 [판정 없는 벽](https://heck.aeroluna.dev/items/objects/#fake-objects)을 열고 킥에 Vivify 입자가 그 사이로 지나가게 해. `stage_scene.py`의 프리팹 출력은 Vivify 부분만 만들어. `noodle_stage_cues`에서 기존 장식과 부모 트랙을 확인해. 비어 있으면 약속한 Noodle 효과를 같은 난이도에 구현했는지 확인하고, 빠졌다면 추가해. 기존 장식이나 부모 이동을 중복 적용하지 마. `Info.dat`도 별도로 [확인해](checks.md).
+- **Vivify**를 골랐으면 Vivify가 맡은 줄에서만 `rgb`를 빼고 `prefab`에 이번 곡의 번들에서 확인한 실제 프리팹 경로를 줘. [프리팹 생성과 해제](https://heck.aeroluna.dev/vivify/events/#instantiateprefab)를 각각 시작·끝 박에 기록해. 가운데가 원점인 단위 크기로 만들고 광선의 길이 축은 Z로 맞춰. 빛깔은 소재에서 정해. 자체 이동·회전·충돌은 꺼. 입자 시스템의 확산·잔존 입자와 발광 번짐은 프리팹에서 별도 검증해. 도구는 번들을 만들거나 경로의 존재를 검사하지 않아.
+- **Noodle Extensions도 함께 골랐으면 통로의 움직임을 맡겨.** 예를 들어 신스에 맞춰 양옆의 [판정 없는 벽](https://heck.aeroluna.dev/items/objects/#fake-objects)을 열고 킥에 Vivify 입자가 그 사이로 지나가게 해. `stage_scene.py`의 프리팹 출력은 Vivify 부분만 만들어. `noodle_stage_cues`에서 기존 장식과 부모 트랙을 확인해. 비어 있으면 약속한 Noodle 효과를 같은 난이도에 구현했는지 확인하고, 빠졌다면 추가해. 기존 장식이나 부모 이동을 중복 적용하지 마. `Info.dat`도 별도로 [확인해](checks.md).
 
 계산만 할 때는 색과 프리팹을 모두 생략해도 돼. 다른 도구에서 `path_m`을 쓸 때는 해당 좌표계와 수명에 맞춰 변환해. [Noodle의 좌표와 기존 이동](https://heck.aeroluna.dev/animation/properties/#definiteposition)을 고려해 실제 궤적을 확인해.
 

@@ -9,10 +9,10 @@ from pathlib import Path
 from zipfile import BadZipFile
 
 if __package__:
-    from .bar_review import ARROWS, read_chart
+    from .bar_review import ARROWS, read_chart, check_bpm
     from .flow_review import cut_vector, decode, finite, pair_path
 else:
-    from bar_review import ARROWS, read_chart
+    from bar_review import ARROWS, read_chart, check_bpm
     from flow_review import cut_vector, decode, finite, pair_path
 
 
@@ -232,6 +232,7 @@ def main():
     args = p.parse_args()
     try:
         chart = read_chart(args.path, args.member)
+        check_bpm(args.path, args.member, args.bpm)
         result = compare(chart, args.start, args.end, args.bpm, args.option, args.context, args.lock, args.probe)
         print(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=2))
     except (BadZipFile, OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError) as exc:

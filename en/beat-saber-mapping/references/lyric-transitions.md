@@ -1,6 +1,6 @@
 # Animate a line and its reply
 
-When using lyrics, [map every sung occurrence](stage-review.md#check-the-complete-vocal-sequence-when-showing-lyrics), including the last chorus. Keep each whole line legible even when a single word drives the prop. Treat a held vowel as one occurrence.
+[Show every sung occurrence](stage-review.md#check-every-sung-line), including the last chorus. Keep each whole line legible even when a single word drives the prop. Treat a held vowel as one occurrence.
 
 Start with the whole line. Highlight a word when its meaning and a particular vocal or visual cue draw attention to it. A line can work without accents. Avoid picking a word per line, alternating the first and last words or enlarging text at fixed intervals. Keep a recurring accent when the delivery still calls for it.
 

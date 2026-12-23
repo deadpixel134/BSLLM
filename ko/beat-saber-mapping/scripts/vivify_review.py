@@ -1,4 +1,4 @@
-"""Check the selected Vivify + Noodle Extensions stages in a finished ZIP, read-only."""
+"""Check declared and used mods on the Vivify stages of a finished ZIP, read-only."""
 import argparse
 import json
 from collections import Counter
@@ -9,6 +9,34 @@ VIVIFY = {"InstantiatePrefab", "SetMaterialProperty", "SetGlobalProperty", "Blit
           "SetAnimatorProperty", "AssignObjectPrefab", "SetRenderingSettings",
           "CreateCamera", "SetCameraProperty", "CreateScreenTexture"}
 FAKES = ("fakeObstacles", "fakeColorNotes", "fakeBombNotes", "fakeBurstSliders")
+
+
+# Heck reads these on notes and walls only when Noodle Extensions is on.
+PLACED = {"coordinates", "worldRotation", "localRotation", "size", "scale", "uninteractable", "disableNoteGravity",
+          "disableNoteLook", "noteJumpMovementSpeed", "noteJumpStartBeatOffset"}
+MOVED = {"offsetPosition", "definitePosition", "offsetWorldRotation", "localRotation", "scale", "dissolve",
+         "dissolveArrow", "interactable", "time"}
+OBJECTS = ("colorNotes", "bombNotes", "obstacles", "sliders", "burstSliders")
+
+
+def mods_used(chart):
+    """Mods whose effects a v3 chart cannot show without a declaration in Info.dat."""
+    custom = chart.get("customData") or {}
+    events = custom.get("customEvents") or ()
+    kinds = {e.get("t") for e in events}
+    objects = [obj.get("customData") or {} for key in OBJECTS for obj in chart.get(key) or ()]
+    listed = lambda value: value if isinstance(value, list) else [value]
+    tracks = {t for data in objects if data.get("track") for t in listed(data["track"])}
+    moved = any(e.get("t") in ("AnimateTrack", "AssignPathAnimation") and MOVED & (d := e.get("d") or {}).keys()
+                and tracks & set(listed(d.get("track"))) for e in events)
+    found = dict.fromkeys(["Vivify"] if kinds & VIVIFY else [])
+    if (kinds & {"AssignTrackParent", "AssignPlayerToTrack"} or any(custom.get(key) for key in FAKES)
+            or moved or any(PLACED & data.keys() or MOVED & (data.get("animation") or {}).keys() for data in objects)):
+        found["Noodle Extensions"] = None
+    if (custom.get("environment") or "AnimateComponent" in kinds
+            or any(e.get("customData") for e in chart.get("basicBeatmapEvents") or ())):
+        found["Chroma"] = None
+    return list(found)
 
 
 def evidence(chart):
@@ -31,7 +59,8 @@ def evidence(chart):
 
 
 def review(package, members=()):
-    """With explicit filenames, detect even stages missing BOTH mods and all cues."""
+    """With explicit filenames, detect even intended Vivify stages missing every cue.
+    Vivify alone is valid. Only a mod that is really used needs its requirement."""
     selected = set(members)
     rows = []
     with ZipFile(package) as archive:
@@ -62,8 +91,9 @@ def review(package, members=()):
                 if not str(chart.get("version", "")).startswith("3."):
                     raise ValueError(f"{name}의 v3 난이도 형식을 확인하세요.")
                 rows.append(dict(chart=name, vivify=vivify, noodle=noodle,
-                                 missing_requirements=[mod for mod in PAIR if mod not in required],
-                                 review_cues=[mod for mod, cues in zip(PAIR, (vivify, noodle)) if not cues]))
+                                 missing_requirements=[mod for mod, cues in zip(PAIR, (vivify, noodle))
+                                                       if cues and mod not in required],
+                                 review_cues=[] if vivify else ["Vivify"]))
     missing = selected.difference(row["chart"] for row in rows)
     if missing:
         raise ValueError(f"Info.dat에 없는 난이도 {sorted(missing)}")
@@ -75,7 +105,7 @@ def review(package, members=()):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package", help="Finished map ZIP")
-    parser.add_argument("members", nargs="*", help="Intended paired v3 filenames in Info.dat")
+    parser.add_argument("members", nargs="*", help="Intended Vivify v3 filenames in Info.dat")
     args = parser.parse_args()
     try:
         results = review(args.package, args.members)

@@ -1,6 +1,7 @@
 """Read a Beat Saber v3 difficulty, print per-bar attacks and hand groups as TSV."""
 import argparse
 import json
+import math
 import sys
 from collections import defaultdict
 from decimal import Decimal, InvalidOperation
@@ -30,6 +31,31 @@ def read_chart(path, member):
             and isinstance(chart.get("colorNotes"), list)):
         raise ValueError("Expected a v3 difficulty containing colorNotes.")
     return chart
+
+
+def check_bpm(path, member, bpm):
+    """Stop on a tempo that differs from the map's own Info.dat. Every time in ms depends on it."""
+    raw = None
+    try:
+        if member:
+            with ZipFile(path) as archive:
+                inside = [n for n in archive.namelist() if n.casefold() == "info.dat"]
+                raw = archive.read(inside[0]) if inside else None
+        elif (path.parent / "Info.dat").is_file():
+            raw = (path.parent / "Info.dat").read_bytes()
+        info = json.loads(raw.decode("utf-8-sig")) if raw else {}
+        charts = [d["_beatmapFilename"] for g in info.get("_difficultyBeatmapSets", []) for d in g["_difficultyBeatmaps"]]
+        charts += [d["beatmapDataFilename"] for d in info.get("difficultyBeatmaps", [])]
+        name = (member or path.name).casefold()
+        actual = info.get("_beatsPerMinute") or (info.get("audio") or {}).get("bpm")
+        known = name in {c.casefold() for c in charts} and type(actual) in (int, float)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        known = False
+    if not known:
+        print("BPM not compared. No neighbouring Info.dat lists this difficulty", file=sys.stderr)
+    elif not math.isclose(actual, bpm, rel_tol=1e-4):
+        raise ValueError(f"--bpm {bpm:g} differs from the base BPM {actual:g} in Info.dat of {path.name}. Use {actual:.10g}. "
+                         "Tempo changes are read from bpmEvents.")
 
 
 def attacks(chart):
