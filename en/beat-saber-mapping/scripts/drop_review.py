@@ -5,11 +5,11 @@ from pathlib import Path
 from zipfile import BadZipFile
 
 if __package__:
-    from .bar_review import read_data
+    from .bar_review import read_data, check_bpm
     from .outer_flow import finite, timeline
     from .tech_phrase import clock
 else:
-    from bar_review import read_data
+    from bar_review import read_data, check_bpm
     from outer_flow import finite, timeline
     from tech_phrase import clock
 
@@ -115,7 +115,9 @@ def main():
     parser.add_argument("--step", type=float, help="Pulse interval in beats")
     args = parser.parse_args()
     try:
-        result = compare(read_data(args.path, args.member), args.bpm, args.a, args.b, args.step)
+        data = read_data(args.path, args.member)
+        check_bpm(args.path, args.member, args.bpm)
+        result = compare(data, args.bpm, args.a, args.b, args.step)
         print(json.dumps(result, allow_nan=False, indent=2))
     except (OSError, BadZipFile, ValueError, TypeError, KeyError, AttributeError, OverflowError) as exc:
         parser.error(str(exc))

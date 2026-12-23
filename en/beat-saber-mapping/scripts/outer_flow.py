@@ -13,11 +13,11 @@ from pathlib import Path
 from zipfile import BadZipFile
 
 if __package__:
-    from .bar_review import ARROWS, read_chart
+    from .bar_review import ARROWS, read_chart, check_bpm
     from .flow_review import decode, finite
     from .tech_phrase import clock
 else:
-    from bar_review import ARROWS, read_chart
+    from bar_review import ARROWS, read_chart, check_bpm
     from flow_review import decode, finite
     from tech_phrase import clock
 
@@ -473,6 +473,7 @@ if __name__ == "__main__":
     parser.add_argument("--examples", type=int, default=3)
     args = parser.parse_args()
     try:
+        check_bpm(args.path, args.member, args.bpm)
         ticks = timeline(read_chart(args.path, args.member), args.bpm)
         report = review(
             ticks, args.start, args.end, args.window, args.gap_ms, args.examples, args.pair_ms

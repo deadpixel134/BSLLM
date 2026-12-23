@@ -16,6 +16,7 @@ if __package__:
     from . import diagonal_context as dc
 else:
     import diagonal_context as dc
+from collections import Counter
 
 
 def point(n, reach):
@@ -221,6 +222,24 @@ def sheet(ticks,start=-math.inf,end=math.inf,hand=None,take=None):
     return sorted(items,key=lambda r:(r["beat"],r["hand"]))
 
 
+MOST=120                                          # rows shown at once. A whole song is about a megabyte
+
+
+def summary(rows):
+    """Counts and the tightest spots of a long range, so the reader can choose a short one."""
+    out=[]
+    for hand in "LR":
+        mine=[r for r in rows if r["hand"]==hand]
+        gaps=sorted(r["chart_ms"] for r in mine)
+        if gaps:
+            tight=sorted(mine,key=lambda r:r["chart_ms"])[:8]
+            out.append(dict(hand=hand,rows=len(mine),chart_ms=dict(min=gaps[0],median=gaps[len(gaps)//2],max=gaps[-1]),
+                            flags=dict(Counter(f for r in mine for f in r["flags"])),
+                            tightest=[[r["beat"],r["cut"],r["next_cut"],r["chart_ms"]] for r in tight]))
+    return dict(summary=True,rows=len(rows),hands=out,
+                next=f"{MOST}행이 넘어 요약만 보여 줌. --start와 --end로 구간을 좁히거나 --all로 전부 출력")
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("path",type=Path)
@@ -228,15 +247,18 @@ def main():
     parser.add_argument("--bpm",required=True,type=float)
     parser.add_argument("--start",type=float,default=-math.inf)
     parser.add_argument("--end",type=float,default=math.inf)
+    parser.add_argument("--all",action="store_true",help="Print every row even for a long range")
     parser.add_argument("--hand",choices=["L","R"])
     parser.add_argument("--bsor",type=Path,help="Local v1 replay. Requires a .dat beside legacy Info.dat")
     args=parser.parse_args()
     try:
         if args.bsor and args.member:
             raise ValueError("For a replay use the installed .dat and Info.dat")
+        dc.check_bpm(args.path,args.member,args.bpm)
         ticks=dc.timeline(dc.read_chart(args.path,args.member),args.bpm)
         take=recording(args.bsor,map_identity(args.path,args.bpm),ticks) if args.bsor else None
         rows=sheet(ticks,args.start,args.end,"LR".index(args.hand) if args.hand else None,take)
+        rows=rows if args.all or len(rows)<=MOST else summary(rows)
         print(json.dumps(rows,ensure_ascii=False,allow_nan=False,indent=2))
     except (OSError,ValueError,KeyError,TypeError,OverflowError,AttributeError,BadZipFile,struct.error) as exc:
         parser.error(str(exc))

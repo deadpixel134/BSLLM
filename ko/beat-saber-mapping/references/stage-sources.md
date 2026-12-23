@@ -22,8 +22,6 @@
 | [MEGALOVANIA](https://beatsaver.com/maps/4b077) | [원경의 선](https://youtu.be/jIOuQC78uxM?t=43)으로 장면을 구성하고 [제목](https://youtu.be/jIOuQC78uxM?t=119) 뒤로 빛을 펼쳐. Standard Expert+ 2:00 직전과 직후 4박의 일반 노트는 각각 32개와 1개야. | 이미 있는 쉼을 활용하는 타이밍 사례야. |
 | [Yoi Okashi to Warui Okashi](https://beatsaver.com/maps/43a4b) | [들판](https://youtu.be/lFFoN_Uaq2Q?t=27)은 레인 아래부터 하늘까지 이어져. [야경](https://youtu.be/lFFoN_Uaq2Q?t=95)에서는 정면의 탑에 시선이 모여. | 화면 전체의 범위와 초점을 바꾸는 사례야. |
 
-프리셋의 이동량·최대 확대·대체 높이·핵심부 비율은 제안값이야. 장치·환경에 맞춰 보정해.
-
 ## 같은 형태가 여러 역할을 맡는 사례
 
 [The Glorious Octagon of Destiny](https://beatsaver.com/maps/26ad0) Standard Expert+의 23개 북마크와 플레이 영상을 대조했어. 아래 시각은 영상 기준이야. 효과를 고르는 단서로만 쓰고, 특정 도형·시점·강도는 새 곡의 기본값으로 삼지 마.

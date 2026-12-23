@@ -11,6 +11,7 @@ Run commands from the directory containing SKILL.md, preferably with Python 3.12
 | [Practice Lightshow](../scripts/stage_demo.py) and [audio level](audio-levels.md) | FFmpeg on PATH or the `FFMPEG` environment variable. Use a build with libvorbis for encoding and ebur128 for measurement. |
 | [Projection](../scripts/stage_sight.py), caption sampling, motion reviews, `stage_variants --span` | NumPy |
 | [Local video alignment](../scripts/stage_sync.py), `map_loudness --compare` | FFmpeg, NumPy and SciPy |
+| [Empty background and built-in light candidates](stage-focus.md#fix-empty-background-or-built-in-lights-only-under-these-conditions) | Unity 2021.3 on Windows, NumPy, SciPy and Pillow, plus UnityPy to read environments. Without them report the result as unverified. |
 | [Map installation](install.md) | Windows and an explicitly selected game directory |
 
 ## Fetch assigned references
@@ -30,6 +31,15 @@ Use a fresh folder. [stage_cues](../scripts/stage_cues.py) builds timed geometry
 For ordinary depth tests, the screen first checks angular overlap, then projects only the scenery up to each note or HUD back face. A hit found only past that face counts as `noteBehind` or `hudBehind`. Set `--overlay` for materials drawn over nearer objects. Between-sample `--motion` estimates still use the full bounds.
 
 `--near` and `--far` select the note approach. `cameraDepth.boundsM` gives the forward depth range of sampled stage boxes. With known camera planes, add `--camera-clip NEAR_M FAR_M` to locate affected tracks and times. `Outside` marks a whole box beyond a plane, `Crossing` a partial intersection. Unknown planes leave `checked` false. Compare stereo depth after enlarging and moving scenery back. Check Vivify meshes, shaders and runtime camera changes separately.
+
+## Build a Vivify bundle in linear color
+
+The game renders in linear color. Colors chosen in a Gamma project can look brighter and washed out in game.
+
+- In a new project set `PlayerSettings.colorSpace = ColorSpace.Linear` before importing assets. Read it again right before building and stop if it differs.
+- For an existing tool or bundle, read `m_ActiveColorSpace` in `ProjectSettings/ProjectSettings.asset` (0 Gamma, 1 Linear). If it is Gamma, fix the project, rebuild every bundle made with it and set the colors again. Colors of a bundle with unknown settings are unverified.
+- Choose colors from a linear render. Unity converts material Color properties and sRGB textures. Colors written in shaders, vectors, global colors and vertex colors may pass through unchanged. Convert only those, once.
+- Record the setting as `colorSpace` in the [bundle report](handoffs.md#divide-the-work). `--final` does not check it.
 
 ## Align the source and check the exported stage
 

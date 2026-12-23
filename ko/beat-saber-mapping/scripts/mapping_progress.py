@@ -8,8 +8,9 @@ from tempfile import NamedTemporaryFile
 from zipfile import BadZipFile
 
 if __package__:
-    from . import request_scope as req, stage_review as review, stage_media
+    from . import map_loudness, request_scope as req, stage_review as review, stage_media
 else:
+    import map_loudness
     import request_scope as req
     import stage_review as review
     import stage_media
@@ -76,7 +77,7 @@ class Progress:
         self.chart_only = self.scope.get("task") == "chart"
         self.root = self.folder / "mapping-progress" / req.fingerprint(key)
         req.require(self.root.resolve() == self.root, "Use a local checkpoint folder without links")
-        self.states = {}
+        self.states, self.obstacle = {}, None
         self.reload()
 
     def inputs(self):
@@ -85,7 +86,10 @@ class Progress:
         review.validate_source(row, self.stamp, self.scope["mode"] == "unattended")
         footage = req.available(self.scope, self.source)
         if footage and row["unattended"]:
-            stage_media.check_files(self.folder, footage, row.get("media"))
+            try:
+                stage_media.check_files(self.folder, footage, row.get("media"))
+            except (OSError, ValueError) as error:
+                self.obstacle = str(error)  # Keep the record readable, so that the reason can be saved.
         local = [self.folder / p for p in self.scope["items"][self.song]
                  if not stage_media.url(p) and (self.folder / p).is_file()]
         return req.fingerprint([self.stamp, row.get("media"), snapshot(local),
@@ -98,9 +102,16 @@ class Progress:
             return self.states.get("brief", {}).get("roles", req.roles(self.scope))
         return ["package"] if role == "install" else ["brief"]
 
+    def recording_for(self, role):
+        """A chart or stage follows the take, a package follows the exact file."""
+        if role == "brief" or not self.recording:
+            return None
+        return self.recording["take" if role in ("chart", "stage") else "sha256"]
+
     def reload(self):
         self.states = {}
         source = self.inputs()
+        self.recording = review.quality_review.recording(self.folder, self.song)
         for role in ROLES:
             path = self.root / (role + ".json")
             if not path.exists():
@@ -112,6 +123,10 @@ class Progress:
                 reasons.append("changed review")
             if saved["source"] != source:
                 reasons.append("changed input")
+            if self.obstacle and saved["state"] == "ready":
+                reasons.append(self.obstacle)
+            if saved.get("recording") != self.recording_for(role):
+                reasons.append("changed recording")
             for name, expected in saved["files"].items():
                 try:
                     if digest(Path(name)) != expected:
@@ -127,21 +142,76 @@ class Progress:
             self.states[role] = saved
         self.identity = source
 
+    def register(self, path, lead, offset=0):
+        """Fix the finished recording that every worker uses. A pure level change keeps their work ready."""
+        req.require(review.seconds(lead) and type(offset) in (int, float) and abs(offset) < float("inf"),
+                    "Give --lead (seconds of silence added before the song, 0 for none) and --offset (_songTimeOffset)")
+        old, stamp = self.recording, digest(path)
+        note = "처음 등록"
+        same = bool(old) and (old["lead"], old["offset"]) == (lead, offset)
+        if old:
+            note = "시작 무음이나 오프셋이 바뀜"
+        if same and old["sha256"] != stamp:
+            same = Path(old["file"]).is_file() and digest(Path(old["file"])) == old["sha256"]
+            note = "앞 음원 파일이 없거나 바뀌어서 비교하지 못함"
+            if same:
+                same, reason = map_loudness.same_take(old["file"], path)
+                note = "앞 음원과 시각과 파형이 같음" if same else "앞 음원과 같은 녹음이라고 확인하지 못함: " + reason
+        elif same:
+            note = "같은 파일"
+        # Work made for an earlier take may be out of place when the sound starts at another second or the offset moved.
+        moved = list(old.get("moved", [])) if old else []
+        if old and not same and (old["offset"] != offset or old["sha256"] != stamp and not (
+                Path(old["file"]).is_file() and map_loudness.same_take(old["file"], path)[0])):
+            moved.append(old["take"])
+        record = dict(file=str(path.resolve()), sha256=stamp, lead=lead, offset=offset, moved=moved,
+                      seconds=review.chart_checks.song_seconds(path.read_bytes()),
+                      take=old["take"] if same else req.fingerprint([stamp, lead, offset]),
+                      editions=list(dict.fromkeys([*(old["editions"] if same else []), stamp])))
+        atomic(self.root / "recording.json", record)
+        self.reload()
+        return dict(recording=self.shared_recording(), note=note,
+                    recheck=[role for role, saved in self.states.items() if "changed recording" in saved.get("recheck", [])])
+
+    def shared_recording(self):
+        if not self.recording:
+            return None
+        return dict({k: self.recording[k] for k in ("file", "sha256", "seconds", "lead", "offset")},
+                    beatZeroSecond=self.recording["offset"])
+
     def save(self, role, state, next_step, files=(), *, roles=None, agent=None, reopen=False,
-             heard=None, analyzed=None):
+             heard=None, analyzed=None, solo=None, checked=None, anchors=None):
         req.require(role in ROLES and state in ("ready", "working", "blocked") and req.filled(next_step),
                     "Choose a role, state and a concrete next step")
+        req.require(state != "ready" or not self.obstacle,
+                    f"{self.obstacle}. Until then save --state blocked with the reason in --next")
         previous = self.states.get(role, {})
         req.require(reopen or previous.get("state") != "ready", "Already ready. Inspect first or use --reopen")
-        req.require(role == "brief" or roles is None, "Only the brief chooses the roles")
+        req.require(role == "brief" or roles is None and solo is None, "Only the brief chooses the roles and a single worker")
+        req.require(solo is None or req.prose(solo) and len(req.roles(self.scope)) == 2 and
+                    not self.scope.get("separateWorkers"),
+                    "Give the reason nobody else can be assigned. The user may require separate workers")
+        req.require(checked is None or role in ("chart", "stage") and req.prose(checked),
+                    "Describe what the finished chart or stage review covered")
+        req.require(state != "ready" or role != "brief" or self.recording,
+                    "Register the finished recording first with --recording FILE --lead SECONDS")
         if role in ("stage", "chart"):
             req.require(role in self.dependencies("package"), "Role outside assignment")
+            # Find a second hat now, not after the whole map is built.
+            other = self.states.get("stage" if role == "chart" else "chart", {})
+            who, alone = agent or previous.get("agent"), self.states.get("brief", {}).get("solo")
+            req.require(alone or not (who and other.get("agent")) or
+                        who.strip().casefold() != other["agent"].strip().casefold(),
+                        "Chart and stage need different workers. Where nobody else can be assigned, record why with "
+                        "--save brief --reopen --solo. See references/handoffs.md")
+            req.require(not alone or state != "ready" or checked,
+                        "Review this finished part on its own and record it with --checked")
         if role == "install":
             req.require(self.scope["delivery"] == "install", "ZIP delivery excludes installation")
         parents = {}
         for parent in self.dependencies(role):
             current = self.states.get(parent, {})
-            req.require(current.get("state") == "ready", f"Recheck {parent} before starting {role}")
+            req.require(current.get("state") == "ready" or state == "blocked", f"Recheck {parent} before starting {role}")
             parents[parent] = req.fingerprint(current)
         outputs = list(files)
         if state == "ready" and role in ("stage", "package", "install"):
@@ -172,15 +242,34 @@ class Progress:
         req.require(not any(self.root in p.resolve().parents for p in outputs), "Keep checkpoints outside artifacts")
         record = dict(song=self.song, role=role, state=state, source=self.identity, agent=agent or previous.get("agent"),
                       next=next_step, files=snapshot(outputs), parents=parents)
+        if self.recording_for(role):
+            record["recording"] = self.recording_for(role)
+        if role in ("chart", "stage") and previous and self.recording and (outputs or state != "ready"):
+            same = not outputs or record["files"] == previous["files"]
+            if same and (previous.get("unmoved") or previous.get("recording") in self.recording.get("moved", ())):
+                req.require(state != "ready" or checked and checked != previous.get("checked"),
+                            "The recording or its start changed, but this is the same file as before. Move its beats, "
+                            "or explain with --checked why it already fits the new recording")
+                record["unmoved"] = True
+        if checked is not None:
+            record["checked"] = checked
         # Self-reported coverage is independent of file checks and the next action.
-        for name, value in (("heard", heard), ("analyzed", analyzed)):
+        req.require(not anchors or self.recording and all(
+            review.seconds(sec) and review.seconds(beat) and sec >= self.recording["lead"]-.05 for sec, beat in anchors),
+                    "Give --anchor SECOND BEAT for a strong beat that sounds in the registered file, after any silence "
+                    "added before the song, and its map beat")
+        for name, value in (("heard", heard), ("analyzed", analyzed), ("anchors", anchors or None)):
             if value is not None:
-                req.require(role in ("chart", "stage") and req.filled(value),
+                req.require(role in ("chart", "stage") and (value if name == "anchors" else req.filled(value)),
                             "Record audio evidence on the assigned chart or stage role")
                 record[name] = value
-            elif (previous.get("source") == self.identity and previous.get("parents") == parents
+            elif (previous.get("source") == self.identity
+                  and previous.get("recording") == record.get("recording")
                   and previous.get("agent") == record["agent"] and name in previous):
                 record[name] = previous[name]
+        req.require(state != "ready" or role not in ("chart", "stage") or "heard" in record or "analyzed" in record,
+                    f"Record how the whole song was covered before finishing the {role}: --heard for direct listening, "
+                    "--analyzed for tools")
         if not outputs and previous and state != "ready":
             record["files"] = previous["files"]
         if role == "brief":
@@ -188,10 +277,13 @@ class Progress:
             req.require(req.strings(chosen) and chosen and set(chosen) <= {"chart", "stage"} and
                         set(chosen) == set(req.roles(self.scope)), "Check the assigned roles")
             record["roles"] = chosen
+            if solo or previous.get("solo"):
+                record["solo"] = solo or previous["solo"]
         if role in ("stage", "package", "install") and state == "ready":
             record["review"] = review_stamp(row, role)
         self.reload()
         req.require(self.identity == record["source"] and self.states.get(role, {}) == previous and
+                    self.recording_for(role) == record.get("recording") and
                     all(req.fingerprint(self.states.get(p, {})) == h for p, h in parents.items()),
                     "Handoff changed while saving. Inspect again")
         if "review" in record:
@@ -209,12 +301,14 @@ class Progress:
                                            "requirements", "delegated") if k in self.scope}
         scope["playbackRequired"] = self.song in self.scope.get("playback", [])
         source = self.source
+        scope.update({k: source[k] for k in ("omitLyrics", "playerHeight") if k in source})
         media = dict(audio=source["audio"], kind=source["kind"],
                      videos=stage_media.references(source) if source["kind"] != "audio" else [])
         shared = self.states.get("brief", {})
         files = list(shared.get("files", {})) if shared.get("state") == "ready" else []
         return dict(skill=str(SKILL), guidance=role_guidance(role), song=self.song, role=role,
                     directory=str(self.folder), zip=source["zip"], request=scope, media=media,
+                    recording=self.shared_recording(),
                     brief=status["brief"], sharedFiles=files, resume=status[role])
 
     def status(self):
@@ -226,8 +320,11 @@ class Progress:
 
 def brief_status(status):
     """Keep recovery instructions and stale evidence without duplicating file manifests."""
-    fields = ("state", "recordedState", "agent", "next", "heard", "analyzed", "recheck")
-    return {role: {k: step[k] for k in fields if k in step} for role, step in status.items()}
+    fields = ("state", "recordedState", "agent", "next", "heard", "analyzed", "anchors", "checked", "solo", "recheck")
+    result = {role: {k: step[k] for k in fields if k in step} for role, step in status.items()}
+    if status.get("brief", {}).get("files"):
+        result["brief"]["read"] = list(status["brief"]["files"])  # The user's wishes live here, not in the states.
+    return result
 
 
 def main():
@@ -238,10 +335,18 @@ def main():
     action.add_argument("--save", choices=ROLES)
     action.add_argument("--handoff", choices=("chart", "stage"),
                         help="Read current skill guidance, recorded scope and resume point for one --song")
+    action.add_argument("--recording", type=Path, metavar="FILE",
+                        help="Register the finished recording for all workers. Run again after a new export")
+    p.add_argument("--lead", type=float, help="With --recording: seconds of silence added before the song, 0 for none")
+    p.add_argument("--offset", type=float, help="With --recording: _songTimeOffset in Info.dat, default 0")
     p.add_argument("--state", choices=("working", "blocked", "ready"))
     p.add_argument("--agent", help="Worker label and selected model, never credentials")
     p.add_argument("--heard", help="Direct listening only: recording and cumulative covered times")
     p.add_argument("--analyzed", help="Signal estimates: recording, range, findings and any input limitation")
+    p.add_argument("--anchor", type=float, nargs=2, action="append", metavar=("SECOND", "BEAT"),
+                   help="Chart or stage: a strong beat heard at SECOND of the registered file and its map BEAT. Repeat after tempo changes")
+    p.add_argument("--solo", metavar="REASON", help="Brief only: why one worker has to do both chart and stage")
+    p.add_argument("--checked", help="Chart or stage by a single worker: its own finished review of this part")
     p.add_argument("--next", help="Exact next action or last verified passage")
     p.add_argument("--file", type=Path, action="append", default=[])
     p.add_argument("--roles", nargs="+", choices=("chart", "stage"))
@@ -252,8 +357,14 @@ def main():
         if args.save:
             req.require(args.song and args.next and args.state, "Use --song, --state and --next when saving")
         else:
-            req.require(not any((args.state, args.agent, args.heard, args.analyzed, args.next, args.file, args.roles, args.reopen)),
-                        "State changes need --save")
+            req.require(not any((args.state, args.agent, args.heard, args.analyzed, args.next, args.file, args.roles, args.reopen,
+                                 args.solo, args.checked, args.anchor)), "State changes need --save")
+        req.require(args.recording or args.lead is None and args.offset is None, "Use --lead and --offset with --recording")
+        if args.recording:
+            req.require(args.song and args.lead is not None, "Use --song and --lead with --recording")
+            print(json.dumps({args.song: Progress(args.folder, args.song).register(args.recording, args.lead, args.offset or 0)},
+                             ensure_ascii=False, indent=2))
+            return
         if args.handoff:
             req.require(args.song, "Use --song with --handoff")
             packet = Progress(args.folder, args.song).handoff(args.handoff)
@@ -265,7 +376,7 @@ def main():
             if args.save:
                 work.save(args.save, args.state, args.next, args.file,
                           roles=args.roles, agent=args.agent, reopen=args.reopen,
-                          heard=args.heard, analyzed=args.analyzed)
+                          heard=args.heard, analyzed=args.analyzed, solo=args.solo, checked=args.checked, anchors=args.anchor)
             status = work.status()
             result[key] = brief_status(status) if args.brief else status
         print(json.dumps(result, ensure_ascii=False, indent=None if args.brief else 2))

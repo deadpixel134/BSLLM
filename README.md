@@ -19,6 +19,12 @@ A Codex skill for creating and reviewing Beat Saber custom maps. Plan how the pl
 
 ZIP 하나만 받아 SHA-256을 확인하세요. 두 판의 스킬 이름과 도구는 같고 영어판은 참고 내용을 간추렸습니다. 압축 안의 `beat-saber-mapping` 폴더를 Codex 스킬 경로에 넣으세요. 직접 수정한 기존 버전은 따로 보관하세요. 스킬이 보이지 않으면 Codex를 다시 시작하세요. Python 3.12 이상을 권장합니다. 게임에 직접 설치할 때만 Windows와 실제 게임 경로가 필요합니다.
 
+## Unattended or interactive · 무인과 대화형
+
+The skill asks about open choices one at a time. Say “unattended” in your first message to let it apply its own recommendations. If a star estimate only partly overlaps your range, the map is still finished and installed, and the report says so.
+
+기본은 대화형이라 결과를 바꾸는 결정만 하나씩 묻습니다. 처음부터 “무인으로”라고 말하면 추천안을 적용해 끝까지 만듭니다. 별점 추정이 요청 범위와 일부만 겹치면 설치까지 마치고 경계에 걸렸다고 알려 줍니다.
+
 ## Audio and lyrics · 음원과 가사
 
 [Analyze a local track and align lyrics](en/beat-saber-mapping/references/music-analysis.md) using FFmpeg, NumPy and SciPy. Workers with audio input still listen to the full track. Without that input, disclose the limitation and use full-track signal analysis. Keep direct listening and estimates separate in role checkpoints.
@@ -37,9 +43,9 @@ Use one skill for mapping, stage design and focused edits. Start a new batch fro
 | New charts only · 신규 채보 전용 | Separate folder · 별도 자료 폴더 | `--chart-review DIR` |
 | Import or limited edit without review records · 검토 파일 없는 기존 맵 가져오기 또는 부분 수정 | Existing map · 기존 맵 | `--existing-map` |
 
-For a numbered UTF-8 table, [capture the original request](en/beat-saber-mapping/references/stage-review.md) once. Assign the audio and all video edits separately in `stage-sources.json`. Unattended work fetches assigned footage with sound before listening, reusing verified copies. Compare Cinema, a reinterpretation and an independent stage at the same cue. Cinema can share a scene with other mods. [Keep the current setup](en/beat-saber-mapping/references/stage.md#compare-cinema-and-original-staging) when the music and scene already come through clearly. Run `--final` even for ZIP-only delivery and skip installation in that case.
+For a numbered UTF-8 table, [capture the original request](en/beat-saber-mapping/references/stage-review.md) once. Assign the audio and all video edits separately in `stage-sources.json`. Unattended work fetches assigned footage with sound before listening, reusing verified copies. With a music video, the stage follows its actual shots. The footage itself plays only when you ask for it. The skill picks the [simplest combination of mods](en/beat-saber-mapping/references/stage.md#choose-the-simplest-combination) that conveys the scene. Run `--final` even for ZIP-only delivery and skip installation in that case.
 
-번호가 있는 UTF-8 표는 [곡별 검토 안내](ko/beat-saber-mapping/references/stage-review.md)에 따라 한 번 읽어 원 요청으로 보존합니다. `stage-sources.json`에는 실제 맵 음원과 영상 판본을 따로 적습니다. 무인 작업은 청취 전에 지정한 영상을 소리와 함께 확보하며, 검증한 저장본은 재사용합니다. 같은 소절에서 Cinema 직접 재생, 장면 재해석, 영상 없는 연출을 비교하세요. Cinema와 다른 모드를 함께 쓸 수 있습니다. 음악과 장면이 이미 잘 드러나면 [현재 조합을 유지하세요](ko/beat-saber-mapping/references/stage-concepts.md#모드-조합을-고르는-기준). ZIP만 요청받아도 `--final`을 실행하고 설치는 생략합니다.
+번호가 있는 UTF-8 표는 [곡별 검토 안내](ko/beat-saber-mapping/references/stage-review.md)에 따라 한 번 읽어 원 요청으로 보존합니다. `stage-sources.json`에는 실제 맵 음원과 영상 판본을 따로 적습니다. 무인 작업은 청취 전에 지정한 영상을 소리와 함께 확보하며, 검증한 저장본은 재사용합니다. 뮤직비디오가 있으면 실제 장면을 구간마다 옮기고, 영상 자체는 요청한 곡에서만 재생합니다. 모드는 장면을 전할 수 있는 [가장 단순한 조합](ko/beat-saber-mapping/references/stage-concepts.md#모드-조합을-고르는-기준)을 고릅니다. ZIP만 요청받아도 `--final`을 실행하고 설치는 생략합니다.
 
 The example records the list only. Adapt the mode, output and exclusions to your request. 아래 예시는 목록만 기록합니다. 진행 방식, 전달 범위와 제외 번호를 요청에 맞게 바꾸세요.
 
@@ -49,9 +55,9 @@ python -B scripts/stage_review.py dist --capture songs.txt --mode unattended --d
 
 ### Separate roles and resume work · 역할 분담과 작업 재개
 
-For a combined build, follow the [per-song handoff guide](en/beat-saber-mapping/references/handoffs.md) even for a single link. Use `python -B scripts/mapping_progress.py DIR --song 7 --handoff stage` or `--handoff chart` for current role guidance, the recorded request and the next action. Keep proposed scenes optional. When showing lyrics, [cover every sung line and return](en/beat-saber-mapping/references/stage-review.md#check-the-complete-vocal-sequence-when-showing-lyrics). Check saved outputs with `python -B scripts/mapping_progress.py DIR` after interruptions. For existing stage reviews, retain the sources and add the [lyric decision, scene cues and development](en/beat-saber-mapping/references/stage-review.md#link-the-phrase-to-the-finished-scene) before the next build. Review recurring shapes against the final ZIP. Chart-only work skips scene decisions.
+For a combined build, follow the [per-song handoff guide](en/beat-saber-mapping/references/handoffs.md) even for a single link. Use `python -B scripts/mapping_progress.py DIR --song 7 --handoff stage` or `--handoff chart` for current role guidance, the recorded request and the next action. Keep proposed scenes optional. Register the finished recording once with `--recording` so both workers build on the same clock. Vocal songs [show every sung line and return](en/beat-saber-mapping/references/stage-review.md#check-every-sung-line). Check saved outputs with `python -B scripts/mapping_progress.py DIR` after interruptions. For existing stage reviews, retain the sources and add the [lyric decision, scene cues and development](en/beat-saber-mapping/references/stage-review.md#link-the-phrase-to-the-finished-scene) before the next build. Review recurring shapes against the final ZIP. Chart-only work skips scene decisions.
 
-한 곡도 채보와 무대를 [별도 담당에게 맡기세요](ko/beat-saber-mapping/references/handoffs.md). `python -B scripts/mapping_progress.py DIR --song 7 --handoff stage` 또는 `--handoff chart`로 최신 역할 지침과 요청 조건, 다음 작업을 확인합니다. 장면 제안은 곡에 따라 바꿀 수 있습니다. 가사를 채택하면 [반복을 포함한 전곡 가사](ko/beat-saber-mapping/references/stage-review.md#가사를-쓸-때만-전곡을-대조해)를 확인합니다. 할당량이 끊기면 같은 폴더에서 `python -B scripts/mapping_progress.py DIR`로 이어갈 지점을 확인하세요. 이전 무대 기록은 출처를 유지하고 [가사 선택과 주요 장면](ko/beat-saber-mapping/references/stage-review.md#구절과-완성본을-연결해)을 보완하세요. 반복 도안은 최종 ZIP에서 대조합니다. 채보 전용 검토에는 무대 판단이 필요 없습니다.
+한 곡도 채보와 무대를 [별도 담당에게 맡기세요](ko/beat-saber-mapping/references/handoffs.md). `python -B scripts/mapping_progress.py DIR --song 7 --handoff stage` 또는 `--handoff chart`로 최신 역할 지침과 요청 조건, 다음 작업을 확인합니다. 장면 제안은 곡에 따라 바꿀 수 있습니다. 완성된 음원은 `--recording`으로 한 번 등록해 두 담당이 같은 시각을 씁니다. 보컬곡은 [반복을 포함한 전곡 가사](ko/beat-saber-mapping/references/stage-review.md#부른-가사를-전곡에서-대조해)를 보여 주고 대조합니다. 할당량이 끊기면 같은 폴더에서 `python -B scripts/mapping_progress.py DIR`로 이어갈 지점을 확인하세요. 이전 무대 기록은 출처를 유지하고 [가사 선택과 주요 장면](ko/beat-saber-mapping/references/stage-review.md#구절과-완성본을-연결해)을 보완하세요. 반복 도안은 최종 ZIP에서 대조합니다. 채보 전용 검토에는 무대 판단이 필요 없습니다.
 
 Use `--brief` with progress queries and stage inspection, comparison or final checks for compact output. The lead [checks key passages once](en/beat-saber-mapping/references/quality.md) using `--inspect SONG`, then runs `--final`. A concrete issue or an explicit request can warrant closer inspection. The default builds both roles. Choose `stage-only` or `chart` only for that original scope. Keep private preview files and observations outside the ZIP. Repeat counts and matching patterns are diagnostic. A mirrored chorus can stay without a separate comparison. Before building, both workers listen to the recording once each. Screen visibility geometrically across each chart and investigate suspected obstructions locally. Results stay in chat unless you ask for a separate report.
 
@@ -69,9 +75,15 @@ python -B -S scripts/stage_environment.py --environment BigMirrorEnvironment --g
 python -B -S scripts/stage_environment.py --environment FitBeatEnvironment
 ```
 
-The preview is a geometric diagram. The two read-only inspections return `environment_unverified` without a scene inventory. No game, XR toolkit or third-party package is needed here. Lighting, bloom and stereo visibility still need an in-game check.
+The preview is a geometric diagram. The two read-only inspections return `environment_unverified` until `stage_backdrop_env.py` has read that environment from your own game. No game, XR toolkit or third-party package is needed here. Lighting, bloom and stereo visibility still need an in-game check.
 
-이 예시는 게임이나 별도 XR 도구, 추가 패키지 없이 실행됩니다. 그림은 입력한 배치를 투영한 것입니다. 두 환경 검사 명령은 파일을 수정하지 않으며, 실제 환경 목록이 없으면 `environment_unverified`로 표시합니다. 조명과 발광, 양안 시야는 게임에서 별도로 확인해야 합니다.
+이 예시는 게임이나 별도 XR 도구, 추가 패키지 없이 실행됩니다. 그림은 입력한 배치를 투영한 것입니다. 두 환경 검사 명령은 파일을 수정하지 않으며, `stage_backdrop_env.py`로 자신의 게임에서 환경 자료를 뽑기 전에는 `environment_unverified`로 표시합니다. 조명과 발광, 양안 시야는 게임에서 별도로 확인해야 합니다.
+
+## Find gaps and stray lights in a Vivify stage · 빈 배경과 떠 있는 조명 찾기
+
+[stage_backdrop.py](en/beat-saber-mapping/references/stage-focus.md#fix-empty-background-or-built-in-lights-only-under-these-conditions) draws a map's Vivify prefabs together with the built-in environment and lists places where the background shows through or a built-in light floats over the scene. The game stays closed. Results are candidates, not verdicts. It needs Unity 2021.3 on Windows, NumPy, SciPy and Pillow, plus UnityPy to read environments from your own copy of the game. Only Big Mirror has been compared with real game pictures so far. Grouped lights, Noodle walls, particles and screen effects are not modeled.
+
+[stage_backdrop.py](ko/beat-saber-mapping/references/stage-focus.md#빈-배경과-기본-조명은-조건에-맞을-때만-고치기)는 맵의 Vivify 프리팹과 게임 기본 환경을 함께 그려, 배경이 새거나 기본 조명이 장면 위에 떠 있는 곳을 찾습니다. 게임은 켜지 않습니다. 결과는 결함 판정이 아니라 확인할 후보입니다. Windows용 Unity 2021.3, NumPy, SciPy, Pillow가 필요하고, 자신의 게임에서 환경 자료를 뽑을 때는 UnityPy도 필요합니다. 실제 게임 화면과 대조한 환경은 아직 Big Mirror뿐입니다. 그룹 조명, Noodle 벽, 입자, 화면 효과는 계산하지 않습니다.
 
 ## Guides · 주제별 가이드
 

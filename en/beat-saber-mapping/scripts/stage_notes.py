@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+from zipfile import BadZipFile
 
 import numpy as np
 from flow_review import decode
@@ -123,4 +124,7 @@ if __name__ == "__main__":
     p.add_argument("--eye", type=float, default=1.5, help="Height of central view in m")
     p.add_argument("--take", type=int, default=3, help="Shortest clear intervals per measure and chart")
     args = p.parse_args()
-    print(json.dumps(inspect(args.map, eye=args.eye, fps=args.fps, take=args.take), indent=2))
+    try:
+        print(json.dumps(inspect(args.map, eye=args.eye, fps=args.fps, take=args.take), indent=2))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError, BadZipFile) as err:
+        p.error(f"{args.map}: {err}")

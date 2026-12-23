@@ -8,11 +8,11 @@ from pathlib import Path
 from zipfile import BadZipFile
 
 if __package__:
-    from .bar_review import read_chart
+    from .bar_review import read_chart, check_bpm
     from .flow_review import finite
     from .tech_phrase import clock, compare
 else:
-    from bar_review import read_chart
+    from bar_review import read_chart, check_bpm
     from flow_review import finite
     from tech_phrase import clock, compare
 
@@ -238,12 +238,15 @@ def main():
         if args.plan is not None:
             plan = json.loads(args.plan.read_text(encoding="utf-8-sig"))
         chart = read_chart(args.path, args.member)
+        check_bpm(args.path, args.member, args.bpm)
         primary, a = describe(chart, args.start, span, length, args.bpm, plan)
         result = {"primary": primary}
         if args.compare is not None or args.compare_start is not None:
             other = read_chart(args.compare, args.compare_member) if args.compare else chart
             start = args.start if args.compare_start is None else args.compare_start
             bpm = args.bpm if args.compare_bpm is None else args.compare_bpm
+            if args.compare:
+                check_bpm(args.compare, args.compare_member, bpm)
             comparison, b = describe(other, start, span, length, bpm, plan)
             result["comparison"] = comparison
             result["difference"] = differences(a, b)

@@ -238,6 +238,15 @@ def compare_gain(original, candidate, ffmpeg=None):
     return out
 
 
+def same_take(before, after, ffmpeg=None):
+    """Whether two files hold one performance on one clock, apart from a single gain. Unproven counts as no."""
+    try:
+        review = compare_gain(Path(before), Path(after), ffmpeg)["review"]
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        return False, str(error)
+    return not review, ", ".join(review)
+
+
 def process(path, out=None, *, policy=Policy(), ffmpeg=None, quality=10, check=False, compare=None):
     """No output path means read-only. Never edit a source, an existing output or an archive."""
     path = Path(path)

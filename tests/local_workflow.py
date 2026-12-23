@@ -87,11 +87,11 @@ class Pipeline(Fixture):
             self.cli("--capture", listing, "--mode", "unattended", "--delivery", "install",
                      "--exclude", "14", "--variants", "Expert+", "Expert++", "Tech")
             scope = json.loads(self.scope.read_text(encoding="utf8"))
-            scope.update(delegated=["stage"], requirements={"Expert++": {"minNps": 5, "stars": [7.4, 10]}})
+            scope.update(delegated=["stage"], playback=["1"], requirements={"Expert++": {"minNps": 5, "stars": [7.4, 10]}})
             save(self.scope, scope)
             save(self.sources, {
                 "1": dict(audio=url+"song.ogg", kind="mv", video=url+"primary.mp4",
-                          videos=[url+"alternate.mp4"], zip="1.zip"),
+                          videos=[url+"alternate.mp4"], zip="1.zip", required=True),
                 "7": dict(audio=url+"song.ogg", kind="lyrics", video=url+"lyric.mp4", zip="7.zip"),
                 "14": dict(exclude="Already mapped")})
             thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -121,6 +121,8 @@ class Pipeline(Fixture):
             for note, receipt in zip(row["observations"], row["media"], strict=True):
                 note.update(at=1, mapAt=1, edit="different", scene="Test bars move during the sustained tone")
                 self.assertEqual(note["sha256"], receipt["sha256"])
+            if key == "7":
+                row["lyrics"] = dict(mode="uncertain", reason="The generated clip holds no readable line")
             if key == "1":
                 row.update(decision="use", coverage="First four seconds", fallback="Colored side lights",
                            comparison="Motion is visible on the screen", stage="Cinema and optional Chroma",

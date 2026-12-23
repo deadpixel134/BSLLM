@@ -109,11 +109,18 @@ def running():
     return bool(names & {"beat saber.exe", "beatsaber.exe"})
 
 
-def wait_until_closed():
+class GameRunning(RuntimeError):
+    """The game stayed open for the whole wait."""
+
+
+def wait_until_closed(minutes):
     if running():
-        print("Installation will resume when Beat Saber closes.", file=sys.stderr, flush=True)
+        print(f"Installation will resume when Beat Saber closes. Waiting up to {minutes:g} minutes.", file=sys.stderr, flush=True)
+        until = time.monotonic() + minutes * 60
         while running():
-            time.sleep(5)
+            if time.monotonic() >= until:
+                raise GameRunning("The game is running.")
+            time.sleep(min(5, max(.1, until - time.monotonic())))
 
 
 def library(game):
@@ -154,7 +161,7 @@ def verify(views, dest, expected):
 
 
 def install(package, *, game, folder=None, previous=None, sha256=None, check=False,
-            stage_review=False, existing_map=False, chart_review=None):
+            stage_review=False, existing_map=False, chart_review=None, wait=5):
     levels, views = library(game)
     package = package.resolve(strict=True)
     if package.is_relative_to(levels) or package.suffix.lower() != ".zip":
@@ -214,7 +221,7 @@ def install(package, *, game, folder=None, previous=None, sha256=None, check=Fal
                     backup = child(backups, uuid4().hex + " " + name)
                     info["backup"] = str(backup)
                 while True:
-                    wait_until_closed()
+                    wait_until_closed(wait)
                     with package.open("rb") as latest:
                         if digest(latest) != checksum:
                             raise RuntimeError("ZIP changed while waiting. Verify the new package.")
@@ -251,7 +258,11 @@ def install(package, *, game, folder=None, previous=None, sha256=None, check=Fal
                         part.unlink(missing_ok=True)
                 except BaseException as failure:
                     if placed:
-                        wait_until_closed()
+                        try:
+                            wait_until_closed(wait)
+                        except GameRunning:
+                            raise RuntimeError(f"Verification failed and the running game prevented a rollback. Close it and check {dest}. "
+                                               f"Previous files: {backup or 'none'}") from failure
                         live = child(levels, name)
                         # Keep unexpected data outside the library if a concurrent edit occurred.
                         try:
@@ -280,16 +291,24 @@ def main():
     p.add_argument("--previous", type=Path, help="Previous JSON receipt or previous map ZIP")
     p.add_argument("--sha256", help="SHA-256 recorded when the map ZIP passed validation")
     p.add_argument("--check", action="store_true", help="Compare installed files with the package without writing")
+    p.add_argument("--wait", type=float, default=5, metavar="MINUTES", help="How long to wait for a running game. Default 5 minutes")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--stage-review", action="store_true", help="Require request, sources and stage review next to the ZIP")
     mode.add_argument("--chart-review", type=Path, metavar="DIR", help="Directory with separate chart-only review records")
     mode.add_argument("--existing-map", action="store_true", help="Existing map import or limited edit without review files")
     a = p.parse_args()
+    if not 0 <= a.wait <= 1440:
+        p.error("--wait takes 0 to 1440 minutes")
     try:
         report = install(a.package, game=a.game_root, folder=a.folder, previous=a.previous,
                          sha256=a.sha256, check=a.check, stage_review=a.stage_review,
-                         chart_review=a.chart_review, existing_map=a.existing_map)
+                         chart_review=a.chart_review, existing_map=a.existing_map, wait=a.wait)
         print(json.dumps(report, ensure_ascii=False, indent=2))
+    except GameRunning:
+        # Nothing in the library has changed. The same command finishes the job later.
+        print(json.dumps(dict(status="waiting_for_game", changed=False, package=str(a.package),
+                              next="close the game and run the same command again"), ensure_ascii=False, indent=2))
+        return 3
     except (BadZipFile, OSError, KeyError, ValueError, TypeError, AttributeError, RuntimeError,
             subprocess.SubprocessError) as error:
         p.error(str(error))
@@ -298,4 +317,4 @@ def main():
 if __name__ == "__main__":
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    main()
+    sys.exit(main())

@@ -4,7 +4,7 @@ import importlib
 import json
 from unittest import TestCase
 
-from example_review import judge
+from example_review import enroll, judge, lyric_files
 from test_request_scope import Fixture, build, save
 
 
@@ -23,6 +23,13 @@ class Proof(Fixture):
         return json.loads(self.path.read_text(encoding="utf-8"))
 
     def test_no_implicit_completion_via_zip_or_install(self):
+        self.assertIn("Missing lyrics/1.sung.json", self.cli("--final", ok=False))
+        for key in ("1", "7"):
+            lyric_files(self.root, key + ".zip", b"music")
+        self.assertIn("mapping_progress.py --recording", self.cli("--final", ok=False))
+        flow = importlib.import_module("edition.mapping_progress")
+        for key in ("1", "7"):
+            enroll(self, flow, key, self.root / f"{key}.zip", self.rows[key])
         self.assertIn("recheck brief", self.cli("--final", ok=False))
         with self.assertRaises(ValueError):
             self.sr.for_install(self.root / "1.zip", True)
@@ -150,8 +157,14 @@ class Proof(Fixture):
     def test_no_shadow_worker_or_single_role_bypass(self):
         judge(self)
         p = self.progress(self.root, "1")
-        p.save("stage", "ready", "Revise", [self.root / "mock/1/stage/chart-0.dat"], agent="chart-1", reopen=True)
+        with self.assertRaisesRegex(ValueError, "different workers"):
+            p.save("stage", "ready", "Revise", [self.root / "mock/1/stage/chart-0.dat"], agent="chart-1", reopen=True)
+        # A checkpoint edited by hand is still caught in the final check.
+        path = p.root / "stage.json"
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        save(path, {**saved, "agent": "chart-1"})
         self.assertIn("distinct", self.cli("--final", ok=False))
+        save(path, saved)
         with self.assertRaises(ValueError):
             p.save("brief", "ready", "Try to drop charting", [self.root / "brief-1.txt"],
                    roles=["stage"], reopen=True)
@@ -173,8 +186,15 @@ class Proof(Fixture):
         cue = self.rows["1"]["lyrics"]
         cue.update(mode="omit", reason="The spoken line runs through the drum answer")
         save(self.review, self.rows)
-        self.assertIn("withWords", self.cli(ok=False))
-        cue.update(beat=0, withWords="First word stamped on a bell", withoutWords="Bell rings on the vowel")
+        self.assertIn("omitLyrics", self.cli(ok=False))
+        cue.update(mode="stage")
+        self.rows["1"]["scenes"][0]["words"] = "track:glyph-0"
+        save(self.review, self.rows)
+        self.assertIn("wordsOnly", self.cli(ok=False))
+        cue.update(beat=0, wordsOnly="First word stamped on a bell", withReaction="First word stamped on a bell")
+        save(self.review, self.rows)
+        self.assertIn("wordsOnly", self.cli(ok=False))
+        cue.update(withReaction="Bell also rings on the vowel")
         save(self.review, self.rows)
         self.cli()
         cue.update(beat=999)

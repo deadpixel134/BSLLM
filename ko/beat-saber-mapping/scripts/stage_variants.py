@@ -172,9 +172,9 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("maps", nargs="+", type=Path, help="Map folders, Info.dat paths or flat ZIPs")
     p.add_argument("--before", type=Path, help="Check one stage edit against its original package")
-    p.add_argument("--environment", choices=("BigMirrorEnvironment","FitBeatEnvironment"),
-                   help="With --before, allow only the named environment and selected structural removals")
-    p.add_argument("--group", action="append", default=[], choices=("structure","floor","spectrum"))
+    p.add_argument("--environment", metavar="NAME", help="With --before, allow only the named environment and selected structural removals")
+    p.add_argument("--group", action="append", default=[], metavar="NAME",
+                   help="structure, floor, spectrum or a name from stage_environment.py --list")
     p.add_argument("--span", nargs=2, type=float, metavar=("START_SEC", "END_SEC"),
                    help="With --before, project stage_cues additions on all charts using stage_sight")
     p.add_argument("--fps", type=int, default=60)

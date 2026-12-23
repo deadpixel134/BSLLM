@@ -1,5 +1,7 @@
 # Keep the musical action in view
 
+Light, color and space alone can carry a scene. Follow the prop advice below only when you use one. [Clearing the environment](#keep-the-lights-and-lasers) always applies with Vivify.
+
 Pick a sound, its duration and the answering part. Decide what the player should recognize while still looking at the approaching notes. A prop needs a visible action. Ambient fragments can extend well beyond it.
 
 | Musical change | Try this motion | Watch for |
@@ -42,7 +44,11 @@ Check the largest opening, entry and exit. Sample both eyes and representative h
 
 ## Keep the lights and lasers
 
-First test the current environment. If a pillar or ring cuts through the subject, or removing it would also remove lights, compare **Big Mirror** and **FitBeat** with no removals. Keep the simpler working option. Disable a direct root only after identifying the obstruction. Work on copies of map data. Leave game assets and global settings alone.
+Keep the environment as it is wherever Vivify is not used. **By default switch off built-in structures that occupy the place of a Vivify scene.** The layout is enough to decide this without seeing the game. If a structure cannot be switched off, move the scene. Switch the floor off only when the scene continues below it, and `Spectrograms` only when they overlap. Keep the player's platform, lane, HUD and the parents of the lights and rings in use. Keep a structure that belongs to the scene and note why. If the stage covers notes, arrows, walls or HUD, adjust its position, size, timing, then brightness.
+
+- `active: false` removes a structure for the whole song. If it overlaps only part of it, give the environment object a [`track`](https://heck.aeroluna.dev/environment/environment/), hold `scale` at `[0,0,0]` from creating the scene to destroying it, then restore it. Moving it away leaves it unverified.
+- If you do not know the structure or fear losing lights, look at `stage_environment.py --list` first. Without data or a clear answer, build on **Big Mirror** or **FitBeat**. Never copy a removal list from another map.
+- Do not switch off the platform, HUD, rings, lasers or light controllers with this tool, and never remove by `Contains` or a broad pattern. Work on copies. Leave game assets and global settings alone.
 
 | Optional group | BigMirrorEnvironment | FitBeatEnvironment | When to test |
 | --- | --- | --- | --- |
@@ -50,13 +56,34 @@ First test the current environment. If a pillar or ring cuts through the subject
 | `floor` | `Floor` | `TrackMirror` | Lower accents or reflections are cut off. |
 | `spectrum` | `Spectrograms` | `Spectrograms` | A spectrum competes with the cue. |
 
-The [environment inspector](../scripts/stage_environment.py) is read-only at the command line. With no inventory it proposes exact selectors and returns `environment_unverified`. Add `--chart ExpertPlus.dat` to check v3 routing. Add `--inventory scene.json` only when you have a matching scene inventory with `environment` and a complete `paths` array. A paths-only match means `paths_matched`. Confirm all descendants of a disabled root. Avoid broad matching, including suffixes that also match the player platform.
+The [environment inspector](../scripts/stage_environment.py) is read-only at the command line. `--list` shows the structures of an environment that can be switched off and how many lights go dark with each. Pass only overlapping names to `--group`. The words in the table are short forms for common names. Check `lightsLost`. After `stage_backdrop_env.py` has read that environment from your game once, paths are compared automatically. Otherwise it proposes exact selectors for Big Mirror and FitBeat and returns `environment_unverified`. If `groupedLights` is above 0, basic events light very little there. Add `--chart ExpertPlus.dat` to check v3 routing. Add `--inventory scene.json` only when you have a matching scene inventory with `environment` and a complete `paths` array. A paths-only match means `paths_matched`. Confirm all descendants of a disabled root. Avoid broad matching, including suffixes that also match the player platform.
 
 For optional `controls`, supply the actual component `path` and `type`. A `group` row carries `event` and `group`, `rotation` carries `events`, `tube` carries `group`, and `ring` carries `count` and its per-ring `groups`. Keep signals 0–4, rotations 12 and 13, tubes, rings, controllers, lasers, HUD and the player's platform. The checked profiles for 1.40.7 and 1.40.8 expect four rotor pairs in Big Mirror and eight in FitBeat. Recheck other versions. `connections_preserved` describes the inspected wiring only. It does not verify rendered light.
 
 For a v2 Info and Chroma v3 working copy, `select_info(info, MIRROR)` or `select_info(info, FIT)` returns adjusted metadata. Call `apply(chart, selected_info, groups, inventory=inventory)` on each difficulty copy. Use an empty group list when the environment change suffices. Review unsupported bindings, competing selectors, unknown light IDs and event boxes manually. Keep existing basic events and custom IDs. Only add a slim `accent` with a free ID when its group already receives untargeted on-events.
 
 Compare the quietest phrase, first accent and peak for light on/off, rotation, fog and caption contrast. If a light disappears, restore its parent and narrow the removal or try the other environment. A glowing decorative stroke alone cannot demonstrate that the original lights work.
+
+## Fix empty background or built-in lights only under these conditions
+
+This applies only while a Vivify scene is shown. **If the conditions are not met, or you are not sure, change nothing** and report the time as unverified.
+
+- **Empty background** — Emptiness or a visible game background is no reason to act. Fix it only if **both** hold.<br>(1) The place was built as an enclosure or a continuous sky or ground, and it is broken there.<br>(2) Color from the game's background or lights actually shows through the break.<br>An example is a closed tunnel whose open end shows a flat patch of light. Close only that gap. Leave composition, brightness and other objects alone and add no props to fill space.
+- **Built-in lights and lasers** — Keep them by default. Switch one off only when it is confirmed to float over the scene as an unrelated shape or to show through a closed wall. Switch off just that light, just for that passage, and record the span and reason in [`kept`](stage-review.md#link-the-phrase-to-the-finished-scene). If it cannot be limited to a passage, that one light may stay off for the whole song. A color that matches the notes is no reason.
+
+After building, run [stage_backdrop.py](../scripts/stage_backdrop.py). It lists **candidates** for both without starting the game, in `report.json` and `candidates.png`.
+
+```text
+python -B -X utf8 scripts/stage_backdrop.py "MAP_FOLDER" --out "NEW_FOLDER"
+python -B -X utf8 scripts/stage_backdrop.py "MAP_FOLDER" --out "NEW_FOLDER" --intended "gap@80-95=light outside the window"
+```
+
+- **A candidate is not a defect.** The tool cannot know the intent. Hold each one against the conditions and settle on **fixed, intended or unverified**. Never edit a stage to reach zero. A map with candidates left can be delivered.
+- `gap` uses the empty background condition. Names marked as a body are structures, so use the [environment rule](#keep-the-lights-and-lasers). The rest use the light condition.
+- Use **intended** only when you can state why it was built that way, one scene at a time.
+- **Exit code 3 or `NOT JUDGED` is neither a pass nor a defect.** Report that range as unverified. Do not change the environment, tempo or format to satisfy this check.
+- If environment data is missing, run `python -B scripts/stage_backdrop_env.py "GAME_FOLDER" ENVIRONMENT` once. `--all` reads every environment and `--list` shows what you have. Game files are only read. It needs UnityPy. Never distribute the extracted data.
+- Newer environments with grouped lights, such as Weave, Pyro or Lizzo, are checked for structures and gaps only. Report their grouped lights as unverified.
 
 ## Compare an unmodified environment with a single removal
 
@@ -77,7 +104,7 @@ for name in (MIRROR, FIT):
     for groups in ([], ["structure"]):
         chart = {"version": "3.3.0", "basicBeatmapEvents": deepcopy(events)}
         result = apply(chart, selected, groups)
-        assert result["state"] == "environment_unverified"
+        assert result["state"] in ("paths_matched", "environment_unverified")
         assert result["routing"]["globalOn"] == [0, 1, 2, 3, 4]
         assert result["routing"]["rotations"] == [12, 13]
         assert chart["basicBeatmapEvents"] == events

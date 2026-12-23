@@ -12,10 +12,10 @@ import sys
 from zipfile import BadZipFile
 
 if __package__:
-    from .outer_flow import ARROWS, finite, playable, read_chart, timeline as note_timeline
+    from .outer_flow import ARROWS, finite, playable, check_bpm, read_chart, timeline as note_timeline
     from .flow_review import ANGLES
 else:
-    from outer_flow import ARROWS, finite, playable, read_chart, timeline as note_timeline
+    from outer_flow import ARROWS, finite, playable, check_bpm, read_chart, timeline as note_timeline
     from flow_review import ANGLES
 
 
@@ -566,6 +566,7 @@ def main():
     args = parser.parse_args()
     try:
         data = read_chart(args.path, args.member)
+        check_bpm(args.path, args.member, args.bpm)
         ticks = timeline(data, args.bpm)
         previous = None
         if args.before:
@@ -573,6 +574,7 @@ def main():
             if args.before.suffix.lower() == ".zip" and not prior_member:
                 prior_member = args.member
             old = read_chart(args.before, prior_member)
+            check_bpm(args.before, prior_member, args.bpm)
             if old.get("bpmEvents", []) != data.get("bpmEvents", []):
                 raise ValueError("A before/after comparison needs the same BPM map")
             previous = timeline(old, args.bpm)
