@@ -1,4 +1,4 @@
-"""Acquire assigned references during unattended preparation only."""
+"""Acquire assigned references while the work is prepared. Checks and installation never download."""
 import hashlib
 import importlib.util
 import json
@@ -92,6 +92,14 @@ def inspect(path, video):
                 width=visual["width"], height=visual["height"], duration=duration)
 
 
+def runtimes(cmd):
+    """YouTube refuses the file unless yt-dlp can run JavaScript. By default it looks for Deno alone, so name what else is installed."""
+    found = [name for name, exe in dict(node="node", quickjs="qjs", bun="bun").items() if shutil.which(exe)]
+    if not found or "--js-runtimes" not in run([*cmd, "--ignore-config", "--help"], 60):
+        return []
+    return [word for name in found for word in ("--js-runtimes", name)]
+
+
 def download(target, work):
     exe = shutil.which("yt-dlp")
     if exe:
@@ -100,6 +108,7 @@ def download(target, work):
         cmd = [sys.executable, "-B", "-m", "yt_dlp"]
     else:
         raise ValueError("yt-dlp executable or Python module unavailable")
+    cmd.extend(runtimes(cmd))
     ffmpeg = binary("ffmpeg")
     if ffmpeg:
         cmd.extend(["--ffmpeg-location", ffmpeg])
@@ -107,7 +116,12 @@ def download(target, work):
                 "--no-progress", "--no-overwrites", "--no-cache-dir", "--socket-timeout", "30",
                 "--retries", "3", "--fragment-retries", "3", "--abort-on-unavailable-fragments",
                 "-f", "bv*+ba/b" if ffmpeg else "b", "-o", "video.%(ext)s", "--", target])
-    run(cmd, 1800, cwd=work)
+    try:
+        run(cmd, 1800, cwd=work)
+    except ValueError as error:
+        if "403" not in str(error):
+            raise
+        raise ValueError(f"{error} YouTube needs a current yt-dlp and Deno or Node on PATH") from error
     candidates = [f for f in work.iterdir() if re.fullmatch(r"video\.[A-Za-z0-9]+", f.name)]
     if len(candidates) != 1:
         raise ValueError("Expected one complete download")

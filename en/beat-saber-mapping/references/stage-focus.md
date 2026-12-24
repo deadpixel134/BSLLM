@@ -44,9 +44,9 @@ Check the largest opening, entry and exit. Sample both eyes and representative h
 
 ## Keep the lights and lasers
 
-Keep the environment as it is wherever Vivify is not used. **By default switch off built-in structures that occupy the place of a Vivify scene.** The layout is enough to decide this without seeing the game. If a structure cannot be switched off, move the scene. Switch the floor off only when the scene continues below it, and the sound-driven `Spectrograms` only when they overlap. **Do not take them for a floor pattern.** In Big Mirror and FitBeat they are rows of columns 6–7 m high on both sides, and other environments differ. Keep the player's platform, lane, HUD and the parents of the lights in use. Keep a structure that belongs to the scene and note why. If the stage covers notes, arrows, walls or HUD, adjust its position, size, timing, then brightness.
+Keep the environment as it is wherever Vivify is not used. **By default switch off built-in structures that occupy the place of a Vivify scene.** The layout is enough to decide this without seeing the game. If a structure cannot be switched off, move the scene. **Where [only lyrics or objects](stage-review.md#choose-what-carries-the-song) are shown, the game's environment is part of the stage.** Switch off only what actually covers them. Switch the floor off only when the scene continues below it, and the sound-driven `Spectrograms` only when they overlap. **Do not take them for a floor pattern.** In Big Mirror and FitBeat they are rows of columns 6–7 m high on both sides, and other environments differ. Keep the player's platform, lane, HUD and the parents of the lights in use. Keep a structure that belongs to the scene and note why. If the stage covers notes, arrows, walls or HUD, adjust its position, size, timing, then brightness.
 
-- **Spinning rings are structures too.** Opaque rings stand in a row as large frames around the path of the notes and cover the Vivify scene. Switch them off with `--group rings` by default. Keep them only as part of the scene, with the reason in `environment.rings` of `stage-review.json`. `--inspect` and `--final` fail when they stay on without one. Rings made of light alone are not affected.
+- **Spinning rings are structures too.** Opaque rings stand in a row as large frames around the path of the notes and cover the Vivify scene. Switch them off with `--group rings` by default. Keep them only as part of the scene, with the reason in `environment.rings` of `stage-review.json`. Where only lyrics or objects are shown, “the game's environment stays as it is” is reason enough. `--inspect` and `--final` fail when they stay on without one. Rings made of light alone are not affected.
 - `active: false` removes a structure for the whole song. If it overlaps only part of it, give the environment object a [`track`](https://heck.aeroluna.dev/environment/environment/), hold `scale` at `[0,0,0]` from creating the scene to destroying it, then restore it. Moving it away leaves it unverified.
 - If you do not know the structure or fear losing lights, look at `stage_environment.py --list` first. Without data or a clear answer, build on **Big Mirror** or **FitBeat**. Never copy a removal list from another map.
 - Do not switch off the platform, HUD or light controllers, and never remove by `Contains` or a broad pattern. Switch off a light or laser only under the [conditions below](#fix-empty-background-or-built-in-lights-only-under-these-conditions), by its exact name, such as `--group FrontLights`. Work on copies. Leave game assets and global settings alone.
@@ -82,22 +82,37 @@ python -B -X utf8 scripts/stage_backdrop.py "MAP_FOLDER" --out "NEW_FOLDER" --in
 
 - **A candidate is not a defect.** The tool cannot know the intent. Do not decide by the name alone. `candidates.png` draws each candidate over the stage, so look at what it covers and in what shape. Hold each one against the conditions and settle on **fixed, intended or unverified**. Settle every one reported `in front, where notes come out`. The last line counts those still undecided. Never edit the rest to reach zero. A map with candidates left can be delivered.
 - `gap` uses the empty background condition. Names marked `(body)` are structures, so use the [environment rule](#keep-the-lights-and-lasers). Rings that stay on appear there too, drawn at their starting angle and marked as an estimate. The rest use the light condition.
+- Objects that differ only by a number share one candidate. **If you decide to switch it off, give one `--group` for each name in the `names` line**, which is `objects` in `report.json`. The plain name alone leaves `(1)` and `(2)` on.
 - `note`, printed as `covered notes`, means the scenery hides more than half of an approaching note. In `0.6~0.2s before the hit` the second number is the last moment it was still covered. A short cover that leaves time to read the arrow may stay. If it lasts until close to the hit, move just that layer behind the notes or fade it for that moment. You can [see that moment](#see-notes-and-captions-in-pictures).
 - Use **intended** only when you can state why it was built that way, one scene at a time.
-- **Exit code 3 or `NOT JUDGED` is neither a pass nor a defect.** Report that range as unverified. Do not change the environment, tempo or format to satisfy this check.
-- If environment data is missing, run `python -B scripts/stage_backdrop_env.py "GAME_FOLDER" ENVIRONMENT` once. `--all` reads every environment and `--list` shows what you have. Game files are only read. It needs UnityPy. Never distribute the extracted data.
+- **Exit code 3 or `NOT JUDGED` is neither a pass nor a defect.** Report that range as unverified. Do not change the environment, tempo or format to satisfy this check. Moments that leave the background open are only listed as a `note`. Where only lyrics or objects are shown there is nothing to do.
+- If environment data is missing, run `python -B scripts/stage_backdrop_env.py "GAME_FOLDER" ENVIRONMENT` once. `--all` reads every environment and `--list` shows what you have. Without UnityPy or NumPy, `--list` shows only previously extracted environments. Reading the full list or extracting new data requires both packages. Game files are read-only. Never distribute the extracted data.
 - Newer environments with grouped lights, such as Weave, Pyro or Lizzo, are checked for structures and gaps only. Report their grouped lights as unverified.
 
 ## See notes and captions in pictures
 
-With `--look` or `--lines`, `stage_backdrop.py` draws pictures instead of checking. You get single pictures and sheets of twelve, `sheet-1.jpg` and on. The game's environment, lights and bloom are not in them.
+With `--look` or `--lines`, `stage_backdrop.py` draws pictures instead of checking, for maps without a bundle too. You get single pictures and sheets of twelve, `sheet-1.jpg` and on. Prefabs, walls, Chroma shapes and notes appear with **whatever is left of the game's environment and its lit lights**, which is as close as you get to what the player sees. Look as soon as the first scene stands, not only at the end.
 
 ```text
 python -B -X utf8 scripts/stage_backdrop.py "MAP_FOLDER" --out "PICTURE_FOLDER" --look 32.5 61
 ```
 
 - **`--look`** — Puts the notes of `--chart` in their places at each second given. Whatever stands in front of a note covers it in the picture too. To follow a motion, give seconds 0.1 apart.
-- **`--lines`** — Draws one picture per line of a caption file with its words underneath. Use it for the [lyric comparison](stage-review.md#check-every-sung-line).
+- **`--lines`** — Draws one picture per line of a caption file with its words underneath, even for hundreds of lines. To see only lines you changed, put their numbers after the file, such as `28 260-263`. Use it for the [lyric comparison](stage-review.md#check-every-sung-line). Lines whose letters seem to sink into the color or picture behind them are listed under `look at` and framed red in the sheets. **See those first at full size.** Leave a line that reads at once or is faint decoration. Otherwise change the letter color, the outline or the place. It is an estimate and can miss lines.
+- **`--clip`** — `--clip 64 71` draws those seconds at 24 pictures a second and joins them with the sound of the map as `clip-1.mp4`, for showing motion to a person. Each passage also gets a sheet of twelve moments. Repeat it for more passages, 30 seconds in all. Needs FFmpeg.
+- **What to look for** — Do letters and objects catch the eye first over the game's environment? Does a structure or light you left cover them? Then move them or [switch off just that one](#keep-the-lights-and-lasers). **A background that looks empty needs no fixing.**
+- Bloom, fog, turning rings, particles, screen effects and Cinema video are missing, and opacity is an estimate. A `note` says where the game's environment is only approximate and needs no action. Report only what is listed as `unverified`.
+
+### Show the user a draft
+
+For asking whether the stage is right. **Never ask with words alone.** It takes a picture to answer.
+
+- **Show it early**, once the scenes stand and before you polish details, with the game's environment, lights and notes in the picture.
+- **Stills** — About six different passages with `--look`. With a music video the [side-by-side sheet](stage-review.md#do-not-miss-the-big-changes-of-the-video) is easier to judge.
+- **Motion** — Three or four passages of 5 to 8 seconds with `--clip` where lettering and objects change most, from entrance to exit.
+- Say which minute and second each one is, what is still missing and what you mean to change, and give the file paths. If the chat cannot play video, post an animated WebP.
+- **While you wait** save the stage as `working` with `--next "waiting for the answer to the draft"`. Leave `brief` on `ready` and keep the chart going. `waiting for agreement` would stop the chart as well, so do not use it here.
+- Add the answer to `brief.json` **word for word**. Until it arrives do not save the stage as `ready` or install it.
 
 ## Compare an unmodified environment with a single removal
 

@@ -98,6 +98,17 @@ def inspect_zip(z):
     return hashes
 
 
+def level_hash(z):
+    """The number playlists and scores know this level by, Info.dat and every difficulty in order. None for the newer Info format."""
+    names = {n.casefold(): n for n in z.namelist()}
+    raw = z.read(names["info.dat"])
+    total = hashlib.sha1(raw, usedforsecurity=False)
+    sets = json.loads(raw.decode("utf-8-sig")).get("_difficultyBeatmapSets")
+    for row in (d for group in sets or () for d in group["_difficultyBeatmaps"]):
+        total.update(z.read(names[row["_beatmapFilename"].casefold()]))
+    return total.hexdigest().upper() if sets else None
+
+
 def running():
     # Query image names only. No process is closed or modified.
     tasklist = Path(os.environ["SystemRoot"]) / "System32/tasklist.exe"
@@ -184,7 +195,7 @@ def install(package, *, game, folder=None, previous=None, sha256=None, check=Fal
             old = files(dest) if dest.exists() else None
             info = {"format": "beat-saber-mapping/1", "zipSHA256": checksum,
                     "folder": str(dest), "visibleVia": [str(v / name) for v in views],
-                    "files": expected, "backup": record.get("backup")}
+                    "files": expected, "backup": record.get("backup"), "levelHash": level_hash(z)}
             options = dict(existing_map=existing_map, chart_review=chart_review)
             review = for_install(package, stage_review, **options)
             if review is not None:

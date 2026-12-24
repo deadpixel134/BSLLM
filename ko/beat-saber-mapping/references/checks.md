@@ -57,7 +57,7 @@
 {"ratings":{"Expert++":{"estimate":[7.8,8.4],"basis":"평가 모델과 버전 또는 비교 맵 근거","sha256":"최종 난이도 파일의 SHA-256","njs":16}}}
 ```
 
-`difficulty_gap.py --json`의 `requirementsMet`은 필수 조건만, `confirmationRequired`는 합의한 예상 범위의 10% 이탈만 나타내. 별점이 `uncertain`(일부만 겹침, `borderline`이 참)이면 알리고 설치까지 진행해. `--final`은 이때 `warnings`에 적고 통과시켜. `unknown`(미산정)이나 `missed`(미달·초과)이면 해당 조건을 해결하기 전까지 확정하지 마. 종료 코드 0은 계산 성공이야. `--average`가 없으면 `--actual-average 노트수 초`를 쓸 수 있어.
+`difficulty_gap.py --json`의 `requirementsMet`은 필수 조건만, `confirmationRequired`는 합의한 예상 범위의 10% 이탈만 나타내. 별점이 `uncertain`(일부만 겹침, `borderline`이 참)이면 알리고 설치까지 진행해. `--final`은 이때 `warnings`에 적고 통과시켜. `unknown`(미산정)이나 `missed`(미달·초과)이면 해당 조건을 해결하기 전까지 확정하지 마. 종료 코드 0은 계산 성공이야. `--stars`는 합의한 예상 범위, `--required-stars`는 사용자가 꼭 지켜 달라고 한 범위, `--estimate`는 완성본의 추정값이야. `--average`가 없으면 `--actual-average 노트수 초`를 쓸 수 있어.
 
 ```text
 python -B scripts/difficulty_gap.py --actual-average 820 150 --min-nps 5 --stars 7.4 10 --required-stars 7.4 10 --estimate 6.2 7.5 --json

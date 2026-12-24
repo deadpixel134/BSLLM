@@ -361,6 +361,8 @@ class Workflow(Fixture):
         missing = run("--required-stars", "7.4", "10", "--min-nps", "5")
         self.assertFalse(missing["requirementsMet"])
         self.assertEqual(missing["requirements"], {"stars": "unknown", "average": "unknown"})
+        self.assertIn("--estimate", missing["note"])   # The target range alone compares nothing.
+        self.assertNotIn("note", run("--stars", "5", "5", "--estimate", "5"))
         for nps, stars, value in [("499", "7.4", False), ("500", "7.4", True), ("510", "10.1", False)]:
             self.assertEqual(run("--required-stars", "7.4", "10", "--min-nps", "5", "--actual-average",
                                  nps, "100", "--estimate", stars)["requirementsMet"], value)

@@ -3,7 +3,7 @@ from bisect import bisect_right
 from collections import defaultdict
 import math
 from zipfile import ZipFile
-from itertools import combinations
+from itertools import combinations, groupby
 
 if __package__:
     from . import chart_checks as charts
@@ -107,6 +107,24 @@ def movements(data, info, timing, name):
     return result, set(beats), grid
 
 
+def repeated(one, two, most=3):
+    """How far two charts hit the same moments with the same hands. A reason to listen again, never a pass mark."""
+    moments, start, last = {}, None, -1
+    for beat in sorted({n[0] for n in (*one, *two)}):
+        if beat-last > .01:   # The same hit can be written with other decimals in the other chart.
+            start = beat
+        moments[beat], last = start, beat
+    a, b = defaultdict(set), defaultdict(set)
+    for grid, rows in ((one, a), (two, b)):
+        for beat, hand, *_ in grid:
+            rows[moments[beat]].add(hand)
+    both = sum(len(a[t] & b[t]) for t in a.keys() & b.keys())
+    runs = [list(run) for same, run in groupby(sorted(a.keys() | b.keys()), lambda t: a.get(t) == b.get(t)) if same]
+    runs.sort(key=len, reverse=True)
+    return dict(sameHands=[round(both/sum(map(len, rows.values())), 4) for rows in (a, b)],
+                longestSame=[dict(firstBeat=round(r[0], 4), lastBeat=round(r[-1], 4), attacks=len(r)) for r in runs[:most]])
+
+
 def inspect(z, files, info):
     timing = (info.get("audio") or {}).get("audioDataFilename")
     if timing:
@@ -121,7 +139,7 @@ def inspect(z, files, info):
         if first and second:
             both = len(first & second)
             pairs.append(dict(files=[a, b], attackCoverage=[round(both/len(s), 4) for s in (first, second)],
-                              sameCuts=grids[a] == grids[b]))
+                              **repeated(grids[a], grids[b], 1), sameCuts=grids[a] == grids[b]))
     return dict(files=result, comparisons=pairs), {k: set(v) for k, v in coverage.items()}
 
 

@@ -10,6 +10,8 @@
 
 **A word accent is not a slot to fill in each line. Use it only where the word stands out in the singing.** So most lines have no accented word. A moving line may have none, and a line that holds a rhyming pair may have two. Do not pick a word because it looks important in its line, take the first and last words in turn or zoom at fixed intervals. When you are done, listen to every accented word again and remove the accent where the word does not stand out.
 
+**A small difference is enough for an accent.** If you enlarge the word, stay within 1.5 times the ordinary letters, the peak of a bounce included. A change of color or one small effect works as well. **Change the color between words.** A color that splits a word, or changes with every letter, looks cluttered. Keep to this range even when the letters of the video fill its screen, and never shrink the neighbors to widen the gap. If the letters look small, enlarge all captions together, not one word. One word at three times the size was turned down as far too different.
+
 - **Avoid** — Four lines with one enlarged word each, although the singer passes over all four words evenly.
 - **Good** — Three lines stay calm. The singer shouts the whole fourth line, so all of its letters slam in. No word is accented.
 
@@ -17,17 +19,17 @@ Look for lines to move in places like these.
 
 - **Rhymes** — Find them by sound, not spelling. Let the second word take up the motion, shape or place the first one left. When a rhyme runs over several lines, do not enlarge each last word. Let those lines share one movement.
 - **Stressed words** — Turn the force, length, pitch or tremor of the syllable into the motion of its letters.
-- **Breaks and repeats** — When the words stop, the letters stop. When they return, [stack](#stack-a-repeated-call), enlarge or scatter them.
-- **Lettering in the video** — Carry over how it appears, sits, changes size and moves as fully as you can.
+- **Breaks and repeats** — When the words stop, the letters stop. When they return, [stack](#stack-a-repeated-call) or scatter them.
+- **Lettering in the video** — Carry over how it appears, sits, moves and is colored as fully as you can. Follow its differences in size only within the range above.
 
-Split the motion into entrance, hold and exit. Build words, letters or strokes that move on their own as separate parts, since a line baked into one picture moves only as a whole. **The table holds examples, not a menu. Invent the motion from the sound, the meaning and the video of this song.**
+Split the motion into entrance, hold and exit. Build words, letters or strokes that move on their own as separate parts, since a line baked into one picture moves only as a whole. **Bring a split line in along the voice to its end.** One letter first and all the rest at once looks awkward. **A window or plate that holds words comes and goes with them.** Left empty it looks as if the words were forgotten. **The table holds examples, not a menu. Invent the motion from the sound, the meaning and the video of this song.**
 
 | What you hear | Example |
 | --- | --- |
 | Two rhyming words | The second enters from the side where the first bounced off and stops in the same shape. |
-| A held vowel | Its stroke stretches for as long as the note, or the spacing slowly opens. |
+| A long held note or shout | The letters appear at once at their own size and stay, while a light or ring beside them spreads with the sound and dissolves at its end. Do not zoom a shout of a few letters slowly for as long as it lasts. |
 | Clipped words, rap | Each syllable stamps one letter. They pile up and all stop at the rest. |
-| A shout | It comes in large, stops as if it hit something and squashes once. |
+| A short, hard shout | It comes in fast, stops as if it hit something and squashes once. |
 | A bent or trembling note | The strokes ripple like a waveform, or the letters tilt and slide. |
 | A returning call | Each time the previous copy is pushed back and the row gains depth. Or [stack](#stack-a-repeated-call) one word per shout. |
 | A word that suggests a picture | Its strokes come loose and turn into a line drawing of it. |
@@ -37,7 +39,7 @@ Avoid constant speed. Start fast and slow down, or overshoot a little and settle
 
 Before accenting a single word, ask why this word and why at this moment. Without an answer do not accent it. Never leave only the stressed word on screen, and never pair a large word with a small copy of the line. Do not single out letters you could not make out.
 
-**Leave time to read.** Read each moving line at real speed from the last letter in place to the first stroke leaving. Letters that move during the hold must be legible as they move. Keep the path of the notes clear. If time is short, shorten the entrance and exit first, then split the line.
+**Leave time to read.** Read each moving line at real speed from the last letter in place to the first stroke leaving. Letters that move during the hold must be legible as they move. Keep the path of the notes clear. **Choose the color of the letters together with what will be behind them while they are up.** Pink letters on a pink board or white ones on a yellow moon disappear. Change the color or the outline, or move what is behind. If time is short, shorten the entrance and exit first, then split the line.
 
 Preserve the original language. Distinguish transcribed words, plausible readings and indistinct fragments. Light, particles or a laser response can carry an uncertain sample.
 

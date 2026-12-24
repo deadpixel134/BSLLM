@@ -9,7 +9,7 @@ import sys
 from zipfile import BadZipFile, ZipFile
 
 from install_map import component
-from stage_audit import FIELDS, check_info, gameplay
+from stage_audit import DRAFT_HELP, FIELDS, check_info, gameplay
 from stage_cues import Clock, require
 from stage_motion import map_jump
 
@@ -79,7 +79,7 @@ def bindings(info):
     return entries
 
 
-def check_bindings(old_info, info, entries):
+def check_bindings(old_info, info, entries, draft=False):
     old = bindings(old_info)
     changed = sorted(old.keys() ^ entries.keys())
     require(not changed, f"Added, missing or renamed charts: {changed}")
@@ -90,10 +90,10 @@ def check_bindings(old_info, info, entries):
             require(diff.get(field) == other.get(field), f"{name}: {field} changed")
     # Check pack-wide metadata only after locating variant-specific edits.
     for name in entries:
-        check_info(old_info, info, name)
+        check_info(old_info, info, name, draft)
 
 
-def inspect_map(path, *, before=None, review=None, environment=None, groups=()):
+def inspect_map(path, *, before=None, review=None, environment=None, groups=(), draft=False):
     """Call review(row, info, chart, old_info, old_chart) once per binding, even with tied distances."""
     rows = []
     baseline = package(before) if before is not None else nullcontext((None, None))
@@ -108,7 +108,7 @@ def inspect_map(path, *, before=None, review=None, environment=None, groups=()):
             expected_rules = selectors(groups, environment=environment)
             require(expected_info == info, "Only the selected environment may change in Info.dat")
         if load_old:
-            check_bindings(old_info if environment is None else expected_info, info, entries)
+            check_bindings(old_info if environment is None else expected_info, info, entries, draft)
         for name, (mode, diff) in entries.items():
             difficulty = diff["_difficulty"]
             try:
@@ -172,6 +172,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("maps", nargs="+", type=Path, help="Map folders, Info.dat paths or flat ZIPs")
     p.add_argument("--before", type=Path, help="Check one stage edit against its original package")
+    p.add_argument("--draft-info", action="store_true", help="With --before. " + DRAFT_HELP)
     p.add_argument("--environment", metavar="NAME", help="With --before, allow only the named environment and selected structural removals")
     p.add_argument("--group", action="append", default=[], metavar="NAME",
                    help="structure, floor, spectrum, rings or a name from stage_environment.py --list")
@@ -189,6 +190,8 @@ def main():
         p.error("--group needs --environment")
     if a.environment and (not a.before or a.span):
         p.error("--environment requires --before and a separate review of the final scene")
+    if a.draft_info and (not a.before or a.environment):
+        p.error("--draft-info requires --before without --environment")
     if (a.span and not a.before) or ((a.strict or a.all) and not a.span):
         p.error("--span requires --before, --strict and --all require --span")
 
@@ -203,13 +206,14 @@ def main():
     def project(row, info, chart, old_info, old):
         try:
             found = sight.measure(old, chart, old_info, info, row["chart"], a.span,
-                                  fps=a.fps, near=.65, motion=True)
+                                  fps=a.fps, near=.65, motion=True, draft=a.draft_info)
         except sight.NotJudged as err:
             return dict(judged="none", reason=str(err), needsReview=False)
         return found if a.all else sight.brief(found, 5)
 
     try:
-        result = inventory(a.maps, before=a.before, review=project if a.span else None, environment=a.environment, groups=a.group)
+        result = inventory(a.maps, before=a.before, review=project if a.span else None, environment=a.environment, groups=a.group,
+                           draft=a.draft_info)
         if a.span:
             charts = result["maps"][0]["charts"]
             result["needsReview"] = any(r["review"]["needsReview"] for r in charts)

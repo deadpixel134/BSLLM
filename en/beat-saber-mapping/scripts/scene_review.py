@@ -76,17 +76,21 @@ def lyric_lines(folder, name, kind, empty=False):
     require(path.is_file() and not path.is_symlink(),
             f"Missing {label}. List {purpose}. See references/stage-review.md")
     data = parse(path.read_bytes(), path.name)
-    entries, size = data.get("lines"), 2 if kind == "sung" else 3
+    entries, sizes = data.get("lines"), (2,) if kind == "sung" else (3, 4, 5)
     require(isinstance(entries, list) and (entries or empty), f"{label}: list {purpose}")
     lines, last = [], 0
     for i, entry in enumerate(entries, 1):
-        require(isinstance(entry, list) and len(entry) == size and number(entry[0]) and entry[0] >= last
+        require(isinstance(entry, list) and len(entry) in sizes and number(entry[0]) and entry[0] >= last
                 and (entry[1] is None or filled(entry[1]) and letters(entry[1])),
                 f"{label} line {i}: use [map beat, full phrase or null"
-                + ("]" if size == 2 else ", target]") + " in map order")
-        require(size == 2 or valid_target(entry[2], True), f"{label} line {i}: bind it to lettering or Cinema")
+                + ("]" if kind == "sung" else ", target, beat it leaves, beat its last word is in (the last two optional)]")
+                + " in map order")
+        require(kind == "sung" or valid_target(entry[2], True), f"{label} line {i}: bind it to lettering or Cinema")
+        require(all(number(q) and q > entry[0] for q in entry[3:4]), f"{label} line {i}: a line leaves after the beat it starts on")
+        require(all(number(q) and entry[0] <= q < entry[3] for q in entry[4:]),
+                f"{label} line {i}: the beat its last word is in comes after the line starts and before it leaves")
         last = entry[0]
-        lines.append((last, None if entry[1] is None else letters(entry[1]), *entry[2:]))
+        lines.append((last, None if entry[1] is None else letters(entry[1]), *entry[2:3]))
     return data, lines, digest(path)
 
 
@@ -431,10 +435,12 @@ def plan(row, *, complete=False, legacy=False):
     require(isinstance(cues, list) and cues and prose(row.get("development")),
             "Describe the scene cues and their development or intentional continuity")
     last, words = -1, []
-    for cue in cues:
-        require(isinstance(cue, dict) and number(cue.get("beat")) and cue["beat"] >= max(0, last)
-                and prose(cue.get("sound")) and prose(cue.get("change"))
-                and valid_target(cue.get("target")), "Each scene needs beat, sound, change and target in order")
+    for i, cue in enumerate(cues, 1):
+        require(isinstance(cue, dict), f"Scene {i} needs beat, sound, change and target")
+        wrong = [key for key, good in (("beat", number(cue.get("beat")) and cue["beat"] >= max(0, last)),
+                                       ("sound", prose(cue.get("sound"))), ("change", prose(cue.get("change"))),
+                                       ("target", valid_target(cue.get("target")))) if not good]
+        require(not wrong, f"Scene {i}: check {', '.join(wrong)}. Each scene needs beat, sound, change and target in order")
         last = cue["beat"]
         if "words" in cue:
             require(valid_target(cue["words"], True), "Bind words to a track, an asset or Cinema")
@@ -448,11 +454,15 @@ def plan(row, *, complete=False, legacy=False):
     mode = voice["mode"]
     if not legacy and mode in ("stage", "video"):
         plain, reaction = voice.get("wordsOnly"), voice.get("withReaction")
-        require(any(c["beat"] == voice.get("beat") and "words" in c for c in cues)
-                and prose(plain) and prose(reaction)
-                and plain.strip().casefold() != reaction.strip().casefold(),
+        require(prose(plain) and prose(reaction) and plain.strip().casefold() != reaction.strip().casefold(),
                 "Compare the words alone with the words plus a background reaction at one vocal cue. "
-                "Use lyrics.beat, wordsOnly and withReaction. The words alone may be the better answer")
+                "Describe both in lyrics.wordsOnly and lyrics.withReaction, not in the same words. "
+                "The words alone may be the better answer")
+        sung = [c["beat"] for c in cues if "words" in c]
+        require(sung, f"lyrics.mode is {mode}, but no scene names its lettering in words")
+        require(voice.get("beat") in sung,
+                f"lyrics.beat is {voice.get('beat')}. Use the beat of a scene with words, "
+                f"where wordsOnly and withReaction are compared: {', '.join(map(str, sung))}")
     if legacy and mode != "instrumental":
         sample = voice.get("beat")
         with_text, without = voice.get("withWords"), voice.get("withoutWords")

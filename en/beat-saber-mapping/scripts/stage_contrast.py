@@ -1,4 +1,4 @@
-"""Find busy backgrounds at approaching note edges. Suggest frames, never a verdict."""
+"""Find busy backgrounds at approaching note edges and captions that sink into what lies behind them. Suggest frames, never a verdict."""
 import numpy as np
 
 import stage_sight as sight
@@ -8,6 +8,50 @@ from stage_motion import map_jump
 HZ = 120
 EDGE = np.array([(i, j) for i in np.linspace(-.9, .9, 8) for j in (-1.2, -.92, .92, 1.2)])
 EDGE = np.concatenate((EDGE, EDGE[:, ::-1]))
+LINEAR = np.array([c/12.92 if c <= .04045 else ((c+.055)/1.055)**2.4 for c in np.arange(256)/255], np.float32)
+FAINT, PART = 10, .15   # Finished songs that read at a glance stayed above 10 for nearly all of their letters.
+
+
+def sunken(shown, bare, dark, light):
+    """The share of a caption's letters that hardly differ from what lies behind them, and boxes around those places.
+
+    Four RGB arrays of one moment: the picture, the same without the letters, the letters alone over black and over white.
+    The difference is taken at the size of a stroke, because a hairline outline does not help when the eyes are on the notes.
+    None when no letters are in the picture."""
+    from scipy import ndimage   # the rest of this file does without it
+    unit = shown.shape[0]/720
+    ink = 1-(LINEAR[light]-LINEAR[dark]).mean(axis=2)
+    rows, columns = np.nonzero(ink > .3)
+    if len(rows) < 40*unit*unit:
+        return None
+    room = round(24*unit)
+    top, left = max(0, rows.min()-room), max(0, columns.min()-room)
+    part = slice(top, rows.max()+room), slice(left, columns.max()+room)
+    ink = ink[part]
+
+    def tone(picture):
+        y = ndimage.gaussian_filter(LINEAR[picture[part]] @ np.array([.2126, .7152, .0722], np.float32), 2.2*unit)
+        return np.where(y > .008856, 116*np.cbrt(y)-16, 903.3*y)
+
+    near, cell = 2*round(5*unit)+1, 2*round(20*unit)+1
+    around = ndimage.maximum_filter(ink, near) > .3
+    weight = ndimage.uniform_filter(around.astype(np.float32), cell)+1e-6
+    change = np.where(around, tone(shown)-tone(bare), 0)
+    mean = ndimage.uniform_filter(change, cell)/weight
+    spread = np.sqrt(np.maximum(ndimage.uniform_filter(change*change, cell)/weight-mean*mean, 0))
+    # The middle of a very thick stroke is even by itself, so only its rim counts.
+    rim = (ink > .5) & (ndimage.minimum_filter(ink, near) < .5)
+    if not rim.any():
+        return None
+    weak = rim & (spread < FAINT)
+    share = float(weak.sum()/rim.sum())
+    if share < PART:
+        return dict(share=round(share, 3), boxes=[])
+    found, _ = ndimage.label(ndimage.maximum_filter(weak, 2*round(12*unit)+1))   # neighbouring letters share a box
+    size = np.bincount(found[weak])
+    boxes = [(int(left+x.start), int(top+y.start), int(left+x.stop), int(top+y.stop))
+             for i, (y, x) in enumerate(ndimage.find_objects(found), 1) if size[i] >= min(.05*rim.sum(), size.max())]
+    return dict(share=round(share, 3), boxes=boxes)
 
 
 def locations(view, info, entry, chart):

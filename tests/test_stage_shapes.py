@@ -59,6 +59,34 @@ class Shapes:
         self.assertEqual(len(found), 1)
         return found[0].pose(t, np.arange(len(t)))
 
+    def test_what_is_drawn_has_its_place_and_colour(self):
+        """120 BPM, one row for each shape in sight at each second."""
+        import numpy as np
+        ball = dict(geometry=dict(type="Sphere", material="glass"), track="other", position=[0, 5, 20], scale=[2, 2, 2])
+        lit = dict(geometry=dict(type="Quad", material=dict(shader="Standard", color=[.5, .5, .5, .2])), position=[3, 5, 20])
+        glow = dict(geometry=dict(type="Cube", material=dict(shader="Glowing", color=[0, 1, 0, 0])), position=[6, 5, 20])
+        wall = dict(b=4, d=4, x=0, y=0, w=1, h=1, customData=dict(track="wall", size=[1, 1, 1], animation=dict(definitePosition=[[0, 0, 20, 0]])))
+        _, chart, info, _, _ = self.project(
+            environment=[ball, lit, glow], materials=dict(glass=dict(shader="TransparentLight", color=[1, 0, 0, .5], track="ball")), fakeObstacles=[wall],
+            customEvents=[dict(b=6, t="AnimateTrack", d=dict(track="ball", color=[0, 0, 1, .8])),
+                          dict(b=6, t="AnimateTrack", d=dict(track="wall", dissolve=[.5]))])
+        chart["obstacles"] = [dict(b=30, d=1, x=0, y=0, w=1, h=5, customData=dict(color=[.2, .4, .6]))]
+        from stage_cues import Clock
+        from stage_motion import map_jump
+        entry = info["_difficultyBeatmapSets"][0]["_difficultyBeatmaps"][0]
+        t = np.array([2.5, 3.5, 12, 15.])
+        rows, scene = self.shapes.pictured(chart, Clock(120, []), map_jump(info, entry, chart), 120, 0, t, (.9, .1, .1, 1))
+        self.assertEqual(scene.unread(), [])
+        kinds = list(self.shapes.MESH)
+
+        def seen(x, kind):
+            found = sorted((r for r in rows if r[17] == kind and abs(r[1]-x) < 1.5), key=lambda r: r[0])
+            return [int(r[0]) for r in found], [r[13:17].round(4).tolist() for r in found]
+        self.assertEqual(seen(0, kinds.index("Sphere")), ([0, 1, 2, 3], [[1, 0, 0, .5]]+[[0, 0, 1, .8]]*3))
+        self.assertEqual(seen(3, 10+kinds.index("Quad")), ([0, 1, 2, 3], [[.5, .5, .5, 1]]*4))
+        self.assertEqual(seen(6, kinds.index("Cube")), ([0, 1, 2, 3], [[0, 1, 0, 1]]*4))   # Here the fourth number is glow, not opacity.
+        self.assertEqual(seen(-.9, kinds.index("Cube")), ([0, 1, 3], [[.9, .1, .1, 1], [.9, .1, .1, .5], [.2, .4, .6, 1]]))
+
     def test_shapes_without_a_track_are_checked(self):
         near = dict(geometry=CUBE, position=[-.3, 1.4, 5], scale=[.4, .4, .1])
         far = dict(near, position=[-.3, 1.4, 90], scale=[9, 9, .1])
@@ -121,6 +149,20 @@ class Shapes:
         np.testing.assert_allclose(mid[1:], [[2, 0, 0], [turn, 0, 4-turn], [0, 0, 6], [0, 0, 6]], atol=1e-9)
         # A quarter turn about the vertical axis points the depth of 6 to the right.
         np.testing.assert_allclose(axes[3], [[0, 0, 6], [0, 4, 0], [-2, 0, 0]], atol=1e-9)
+
+    def test_a_track_below_another_belongs_to_it(self):
+        import numpy as np
+        links = [dict(b=0, t="AssignTrackParent", d=dict(childrenTracks=["a", "b"], parentTrack="line")),
+                 dict(b=0, t="AssignTrackParent", d=dict(childrenTracks="line", parentTrack="stage")),
+                 dict(b=0, t="AssignTrackParent", d=dict(childrenTracks=["x"], parentTrack="y")),
+                 dict(b=0, t="AssignTrackParent", d=dict(childrenTracks=["y"], parentTrack="x"))]
+        _, chart, _, _, _ = self.project(environment=[dict(geometry=CUBE, track=t) for t in "abc"], customEvents=links)
+        from stage_cues import Clock
+        rows, scene = self.shapes.pictured(chart, Clock(120, []), dict(njs=14, halfSeconds=1), 120, 0, np.array([1., 2.]))
+        self.assertEqual([[scene.shapes[int(i)].source["track"] for i in rows[rows[:, 0] == k][:, 18]] for k in (0, 1)], [list("abc")]*2)
+        self.assertEqual([scene.below(t, "line") for t in ("a", ["c", "b"], "c", "line", "stage", None)], [True, True, False, True, False, False])
+        self.assertTrue(scene.below("a", "stage"))
+        self.assertFalse(scene.below("x", "line"))   # Two that carry each other end the search.
 
     def test_events_follow_the_mod(self):
         import numpy as np

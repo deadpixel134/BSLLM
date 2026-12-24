@@ -1,6 +1,6 @@
 # 무대 자료와 제작 도구
 
-[무인 영상 준비](stage-review.md)는 [stage_media.py](../scripts/stage_media.py)에서 `yt-dlp` 실행 파일 또는 Python 모듈, `ffprobe`(`FFPROBE` 또는 PATH), 스트림을 합칠 때는 FFmpeg를 써. 검토·최종 검사·설치는 영상을 다운로드하지 않아.
+[영상 준비](stage-review.md)는 [stage_media.py](../scripts/stage_media.py)에서 `yt-dlp` 실행 파일 또는 Python 모듈, 유튜브에는 Deno나 Node, `ffprobe`(`FFPROBE` 또는 PATH), 스트림을 합칠 때는 FFmpeg를 써. 검토·최종 검사·설치는 영상을 다운로드하지 않아.
 
 경로 예시는 스킬 폴더 기준이야. 자료는 로컬에서만 열어. 새 곡의 음원과 실제 본 장면이 우선이야. [해석과 선택](stage-direction.md)을 먼저 읽고 이번 단계에 필요한 도구만 써. 해시·목록·개인 경로를 외부 질의나 배포 ZIP에 넣지 마.
 
@@ -9,7 +9,7 @@
 Python 3.12 이상을 권장해. [무대 계획 검토](stage-review.md), [기본 배치와 SVG 미리보기](stage-focus.md#일반-python으로-시작하기), 환경 구조 검사와 [판본별 점프 확인](../scripts/stage_variants.py)은 파이썬 표준 라이브러리로 실행해. 헤드셋이나 별도 XR 도구가 없어도 돼. 필요한 단계에서만 다음 의존성을 확인해.
 
 - [검토 자료](quality.md)를 읽을 때 SVG는 기본 도구로 확인해. PNG·JPEG·WebP는 Pillow나 FFmpeg, 동영상은 FFmpeg가 필요해. 시간순 화면과 유사 장면 비교에는 NumPy와 Pillow를 쓰고 영상·음원을 열 때는 FFmpeg를 더해.
-- 연습 장면 생성과 [음량 측정·출력](audio-levels.md)은 `FFMPEG` 환경 변수, PATH, Windows의 `C:/ffmpeg/bin` 순으로 FFmpeg를 찾아. 인코딩은 libvorbis, 음량 측정은 ebur128을 지원하는 빌드를 써.
+- 도구는 모두 `FFMPEG` 환경 변수, PATH, Windows의 `C:/ffmpeg/bin` 순으로 FFmpeg를 찾아. 직접 부를 때도 이 순서로 찾아봐. 연습 장면 생성과 [음량 측정·출력](audio-levels.md)에는 libvorbis와 ebur128을 지원하는 빌드를 써.
 - `stage_sight`, `stage_readability`, 가사 동작·전환 검사와 `stage_variants --span`에는 NumPy가 필요해.
 - [빈 배경과 기본 조명 후보 검사](stage-focus.md#빈-배경과-기본-조명은-조건에-맞을-때만-고치기)에는 Windows용 Unity 2021.3, NumPy, SciPy, Pillow가 필요해. 없으면 미확인으로 남겨.
 - 영상과 음원 동기화, `map_loudness --compare`에는 FFmpeg와 NumPy, SciPy가 필요해.
@@ -56,8 +56,8 @@ python -B -X utf8 scripts/stage_audit.py "project/two-shores/before/ExpertPlusLi
 **`ready`로 저장하기 전에** 아래를 마쳐.
 
 1. 시험 ZIP을 새 폴더에 만들고 7번 곡이면 `python -B scripts/stage_review.py DIR --inspect 7 --packages 그_폴더`를 통과시켜. 아직 `ready`가 아닌 역할과 합친 파일로 다시 적을 별점 추정은 `waiting`에 나올 뿐 막지 않아. 채보가 없으면 `--next`에 `--inspect`라고 적어. 그러면 메인이 합친 직후 먼저 돌려.
-2. 움직이는 물체와 두 줄 이상 가사를 원본 크기로 봐. 뚫리거나 떠 있거나 번진 곳을 고쳐.
-3. 회전 링, 정면에 뜨는 조명, 인물이 남아 있으면 빼거나 이유를 적어.
+2. 대표 장면, 움직이는 물체, 두 줄 이상 가사를 [`stage_backdrop.py --look`](stage-focus.md#노트와-자막을-그림으로-보기)으로 그려 원본 크기로 봐. 뚫리거나 떠 있거나 번진 곳, 게임 구조물에 가리거나 뒤 색에 묻힌 글자를 고쳐. 빛기둥, 띠, 별밭처럼 가장자리가 있는 물체는 `--vfov 100`으로도 봐. 헤드셋은 더 넓게 보여서 끝이 칼로 자른 듯 드러날 수 있어. 끝을 옅게 풀거나 화면 밖까지 늘려.
+3. 회전 링, 정면에 뜨는 조명, 인물이 남아 있으면 빼거나 이유를 적어. [가사나 물체만 얹은 구간](stage-review.md#무엇으로-보여-줄까)의 링과 조명은 무대를 가리지 않으면 ‘게임 배경을 그대로 씀’으로 충분해. 배경을 덮은 구간은 그 그림을 뺀 모습과 한 번 더 비교해.
 
 ### 함수와 검사 조건
 
@@ -75,12 +75,13 @@ python -B -X utf8 scripts/stage_audit.py "project/two-shores/before/ExpertPlusLi
 | `lettering(stage, label, line, start, end, rgb, …)` | `stage_lettering`의 함수야. 폭 합계 × `height`가 28을 넘으면 줄을 나눠. |
 | `layer()`, `requirements()`, `merge(chart)` | 만든 부분, 필요한 모드, 합친 새 채보를 돌려줘. |
 
-`stage_audit.py 이전.dat 이후.dat`는 다음을 봐. 파일명이 같고 폴더가 달라야 하며 두 폴더에 `Info.dat`가 있어야 해.
+`stage_audit.py 이전.dat 이후.dat`는 다음을 봐. 파일명이 같고 폴더가 달라야 하며 두 폴더에 `Info.dat`가 있어야 해. **채보와 무대를 함께 만드는 곡이면 채보 담당의 폴더를 그대로 앞에 넣고 `--draft-info`를 붙여.** 그쪽 `Info.dat`는 환경과 미리듣기가 임시라서 안 붙이면 멈춰. 붙여도 난이도, NJS, 점프 오프셋, BPM, 음원은 같아야 하고, 나머지 차이는 `infoChanges`에 나와.
 
 - 노트, 벽, BPM 이벤트와 원래 있던 연출이 그대로인지
-- 켠 조명과 회전을 끝에서 껐는지, 도형과 프리팹이 사라지는지
+- 조명(페이드·전환 포함)과 레이저 회전을 끝에서 껐는지, 도형과 프리팹이 사라지는지. 링 회전(`et=8`)은 한 번씩 실행돼서 끄는 명령이 필요 없어. `unverifiedLights`에 남은 명령은 종류(`et`), 값(`i`), 박(`b`)을 보고 따로 확인해.
 - 쓴 모드가 `Info.dat`에 선언됐는지, 이미 쓰는 조명 그룹을 건드리지 않았는지
 - `_songTimeOffset`이 0인지. 0이 아니면 박을 따로 대조해야 해
+- Vivify를 썼으면 `--proof`에 넣은 [`bundle-check.json`](stage-build.md#unity에서-windows-번들-만들기)이 그 번들의 것인지, 재질이 모두 나타났다 사라지는지
 
 `Unsupported …`와 `Review …`로 시작하는 오류는 결함이라는 판정이 아니라 **이 도구가 검사하지 못하는 형식**이라는 뜻이야. 통과시키려고 연출을 바꾸지 마. `Stage`로 만들지 않은 부분은 `stage_review.py`와 화면으로 확인하고, 못 본 것은 미확인으로 남겨.
 
@@ -113,7 +114,7 @@ python -B -X utf8 scripts/stage_variants.py "A/stage" --before "A/before" --span
 
 - `maps`의 각 항목은 입력 한 개야. `charts`에서 파일·모드·난이도·표시명과 해시를 확인해. `jump.jumpStartM`은 점프를 시작하는 깊이(m), `jump.halfSeconds`는 점프 시작부터 타격까지의 초, `approachLeadSeconds`는 점프 전 이동도 포함한 시간이야. `farthestJump`와 `longestJumpLead`는 각각의 최댓값을 표시해. 동률도 모두 남겨.
 - `acrossPackages`는 입력 전체, `largestWithinPackageM`은 한 패키지 안에서 벌어진 가장 큰 차이야. 숫자를 공통 배경의 권장 거리로 쓰지 마. 한 곡의 판본이 여러 패키지에 나뉘면 [같은 음원과 시각을 대조](stage-readability.md#같은-무대를-쓰는-판본을-함께-확인해)한 뒤 그 곡 안에서 다시 집계해.
-- `--before`는 판본 목록·설정과 플레이 데이터를 검사해. `--span`까지 주면 판본마다 [무대의 도형과 벽](#추가한-장식의-가림-시각-찾기)을 `--near 0.65 --motion` 조건으로 검사해. 판정하지 못한 판본은 `judged`가 `none`으로 남고 나머지는 계속 검사해. `--strict`에서 종료값 1은 검토 후보, 2는 검사 실패야. 3은 어느 판본도 판정하지 못했다는 뜻이야. 긴 목록은 판본마다 앞의 5개 트랙만 나오고 `notShown`에 빠진 줄 수가 있어. `--all`은 다 보여 줘. `--span`이 없으면 가림을 계산하지 않아.
+- `--before`는 판본 목록·설정과 플레이 데이터를 검사해. 채보 담당의 폴더를 넣으면 `--draft-info`를 붙여. `--span`까지 주면 판본마다 [무대의 도형과 벽](#추가한-장식의-가림-시각-찾기)을 `--near 0.65 --motion` 조건으로 검사해. 판정하지 못한 판본은 `judged`가 `none`으로 남고 나머지는 계속 검사해. `--strict`에서 종료값 1은 검토 후보, 2는 검사 실패야. 3은 어느 판본도 판정하지 못했다는 뜻이야. 긴 목록은 판본마다 앞의 5개 트랙만 나오고 `notShown`에 빠진 줄 수가 있어. `--all`은 다 보여 줘. `--span`이 없으면 가림을 계산하지 않아.
 - 같은 배포본의 환경을 의도적으로 바꾼 경우에만 `--before 이전.zip --environment BigMirrorEnvironment --group structure`처럼 [실제 대상과 골라 끈 그룹](stage-focus.md)을 지정해. `--group`은 없거나 여러 개일 수 있어. 이 경로는 환경 이름·대상 외 메타데이터와 플레이 데이터·기본 조명 이벤트가 유지됐는지 확인해. 전체 조명 연결과 최종 무대 투영은 별도로 검사해. `--span`은 환경 변경과 섞지 마. 전환한 환경에서 새 장식을 추가하기 전 사본을 저장하고, 그 사본을 기준으로 장식 추가 후의 시야를 대조해.
 - 전용 셰이더와 Vivify처럼 `unread`에 남는 것은 해당 맵의 투영기로 확인해. `stage_variants.inspect_map(path, before=original, review=project)`를 쓰면 `project(row, info, chart, old_info, old_chart)`가 판본마다 호출돼. `row["jump"]`와 그 채보의 `Clock(info["_beatsPerMinute"], chart.get("bpmEvents", []))`로 [접근 궤적](stage-readability.md)을 만들고, 그 판본의 검사 범위·가림 후보·미확인 항목을 딕셔너리로 반환해. 누락된 판본이나 지원 범위 밖의 이동은 직접 확인해.
 
