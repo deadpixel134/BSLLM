@@ -10,7 +10,7 @@ import numpy as np
 from flow_review import decode
 from stage_cues import Clock, clean, require
 from stage_motion import map_jump
-from stage_sight import approach, pair_indices, box_angles
+from stage_sight import STILL, approach, pair_indices, box_angles
 from stage_variants import package, bindings
 
 HALF = .235
@@ -104,6 +104,35 @@ def measure(info, entry, chart, *, eye=1.5, fps=90, take=3):
                 selected.append(row)
     return dict(views=views, fps=fps, jump=jump, notes=len(hits), unsampled=missing,
                 coveredNotes=len(review), inspect=selected)
+
+
+def overtaken(info, entry, chart, *, eye=1.6, fps=60, late=.35):
+    """Notes that an earlier note of another row still covers less than late seconds before their own hit, from the front.
+
+    One hand beating the same cell is left out, its first two arrows tell the rest. Second value: moving notes, not judged.
+    """
+    plain = [dict(dict.fromkeys("bxycda", 0), **{k: v for k, v in raw.items() if k != "customData"}) for raw in chart["colorNotes"]
+             if set(raw.get("customData", {})) <= STILL and decode(raw).on_grid()]
+    if not plain:
+        return [], len(chart["colorNotes"])
+    jump, clock = map_jump(info, entry, chart), Clock(info["_beatsPerMinute"], chart.get("bpmEvents", []))
+    hits, ticks, xyz, _, ids, tips = traces(dict(chart, colorNotes=plain, bombNotes=[]), clock, jump, fps)
+    left = hits[ids]-ticks/fps
+    near = (left >= 0) & (left < late)
+    ticks, xyz, ids, left = (v[near] for v in (ticks, xyz, ids, left))
+    layer = np.array([n["y"] for n in plain])
+    front, back = pair_indices(ticks, ticks)
+    pick = (xyz[front, 2] < xyz[back, 2]-1e-6) & (layer[ids[front]] != layer[ids[back]])
+    front, back = front[pick], back[pick]
+    box, covered = box_angles(xyz, HALF, (0, eye))[front], np.zeros(len(back), dtype=bool)
+    for reach in (0, 1):   # The centre, then the tip of the arrow.
+        seen = np.degrees(np.arctan((xyz[back, :2]+reach*tips[ids[back]]-(0, eye))/(xyz[back, 2:]-HALF)))
+        covered |= ((seen >= box[:, :2]) & (seen <= box[:, 2:])).all(axis=1)
+    last = {}
+    for f, b in sorted(zip(front[covered], back[covered]), key=lambda pair: left[pair[1]]):
+        last.setdefault(int(ids[b]), (int(ids[f]), float(left[b])))
+    return [dict(note=plain[n], by=plain[m], left=round(s, 2))
+            for n, (m, s) in sorted(last.items(), key=lambda item: hits[item[0]])], len(chart["colorNotes"])-len(plain)
 
 
 def inspect(path, **settings):

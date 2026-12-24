@@ -3,15 +3,18 @@ import argparse
 import json
 import math
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
+from contextlib import nullcontext
 from itertools import product
 from pathlib import Path
 from typing import NamedTuple
-from zipfile import BadZipFile
+from zipfile import BadZipFile, ZipFile
 
 if __package__:
+    from . import pattern_review
     from .bar_review import read_chart
 else:
+    import pattern_review
     from bar_review import read_chart
 
 
@@ -236,6 +239,122 @@ def cuts(chart, start=-math.inf, end=math.inf):
     return sorted(result, key=lambda item: item["beat"])
 
 
+def heights(chart, start=-math.inf, end=math.inf, step=32):
+    """Percent of the notes in the bottom, middle and top row, for the chart and every step beats. A guide for listening, no limit."""
+    placed = sorted((n for n in map(decode, chart["colorNotes"]) if start <= n.beat < end and n.on_grid()),
+                    key=lambda n: n.beat)
+
+    def share(rows):
+        return "/".join(f"{100*rows.count(row)/len(rows):.0f}" for row in range(3)) + f" ({len(rows)})"
+
+    if not placed:
+        return {}
+    origin, parts = max(start, 0), defaultdict(list)
+    for n in placed:
+        parts[origin+(n.beat-origin)//step*step].append(n.y)
+    kinds = dict(all=[n.y for n in placed], upCuts=[n.y for n in placed if n.direction in (0, 4, 5)])
+    return dict({name: share(rows) for name, rows in kinds.items() if rows},
+                beats={f"{b:g}-{min(b+step, end):g}": share(rows) for b, rows in parts.items()})
+
+
+def widths(chart, start=-math.inf, end=math.inf, rest=4):
+    """Lanes that both hands span when they hit together, and the longest stretch that never leaves lanes 1 and 4."""
+    beats = defaultdict(list)
+    for n in map(decode, chart["colorNotes"]):
+        if start <= n.beat < end and n.on_grid():
+            beats[n.beat].append(n)
+    spans, run, longest = Counter(), [], []
+    for beat, group in sorted(beats.items()):
+        lanes = [n.x for n in group]
+        if len({n.hand for n in group}) == 2:
+            spans[int(max(lanes)-min(lanes)+1)] += 1
+        outside = all(n.x == 3*n.hand for n in group)
+        run = (run if run and beat-run[-1].beat <= rest else [])+group if outside else []
+        if len(run) > len(longest) and len({n.hand for n in run}) == 2:
+            longest = run
+    return dict(doubles={str(k): spans[k] for k in sorted(spans)},
+                outside=dict(beats=f"{longest[0].beat:g}-{longest[-1].beat:g}", notes=len(longest)) if longest else {})
+
+
+def listed(path, member=None):
+    """The Info.dat that goes with a chart and the row that names the chart."""
+    from stage_variants import bindings, package
+    with package(path if member else path.parent) as (info, _):
+        return info, {name.casefold(): row for name, (_, row) in bindings(info).items()}[(member or path.name).casefold()]
+
+
+def diagonals(path, chart, member=None, start=-math.inf, end=math.inf):
+    """Slants that charts made by people hardly have. A lone one that follows the hand into another lane is common and stays out."""
+    import diagonal_context as tilt
+    ticks = tilt.timeline(chart, listed(path, member)[0]["_beatsPerMinute"])
+    places = tilt.review(ticks, start, end, examples=0)["locations"]
+    found = dict(alone=set(), inRun={tuple(place) for tag in ("stream_vertical_break_cell", "ends_4_cell", "ends_4_column", "ends_6_cell",
+                                                              "ends_6_column") for place in places.get(tag, ())}, inward=set())
+    for ctx in tilt.contexts(ticks):
+        beat, (hand, lane, _, cut) = ticks[ctx.i].beat, ctx.note
+        near = [side[at][1] if side and gap <= 700 else ()
+                for side, at, gap in zip((ctx.left, ctx.right), (-1, 0), ctx.gaps)]   # None is a stack, () a rest.
+        if not start <= beat < end or cut not in (4, 5, 6, 7) or None in near:
+            continue
+        if "isolated_five" in tilt.continuity(ctx):
+            moves = [(lane-near[0][1])*tilt.DX[cut], (near[1][1]-lane)*tilt.DX[cut]]
+            if (moves[0] or moves[1]) <= 0:
+                found["alone"].add((beat, "LR"[hand]))
+        if tilt.family(ctx.note) == "in_up" and all(n[3:] not in ((cut,), (cut ^ 3,)) for n in near):
+            found["inward"].add((beat, "LR"[hand]))
+    result = {}
+    for kind, rows in found.items():
+        hands = {hand: " ".join(f"{b:.7g}" for b, h in sorted(rows) if h == hand) for hand in "LR"}
+        result[kind] = dict(notes=len(rows), **{hand: beats for hand, beats in hands.items() if beats})
+    return result
+
+
+def hidden(path, chart, member=None, start=-math.inf, end=math.inf, most=12):
+    """Passages where a note of another row covers the next one until just before its hit. Info.dat gives the note speed."""
+    import stage_notes
+    info, entry = listed(path, member)
+    rows = ("하단", "중단", "상단")
+
+    def cell(n):
+        return f"{n['x']+1}열 {rows[n['y']]}"
+
+    found, moving = stage_notes.overtaken(info, entry, chart)
+    passages = []
+    for row in found:
+        beat = row["note"]["b"]
+        if start <= beat < end:
+            if not passages or beat-passages[-1][-1]["note"]["b"] > 4:
+                passages.append([])
+            passages[-1].append(row)
+    shown = [dict(beats=f"{p[0]['note']['b']:g}-{p[-1]['note']['b']:g}", notes=len(p), left=min(r["left"] for r in p),
+                  cells=Counter(f"{cell(r['by'])} → {cell(r['note'])}" for r in p).most_common(1)[0][0])
+             for p in sorted(passages, key=len, reverse=True)[:most]]
+    return dict(notes=sum(map(len, passages)), passages=shown, **(dict(moving=moving) if moving else {}))
+
+
+def other_charts(path, member=None, start=-math.inf, end=math.inf, most=3):
+    """Compare with the other difficulties that the same Info.dat lists. Empty without one or for an unlisted draft."""
+    own = (member or path.name).casefold()
+    with ZipFile(path) if member else nullcontext() as z:
+        files = {n.casefold(): n for n in (z.namelist() if member else (p.name for p in path.parent.iterdir()))}
+
+        def load(name):
+            name = files[name.casefold()]
+            return pattern_review.parse(z.read(name) if member else (path.parent / name).read_bytes(), name)
+
+        if "info.dat" not in files:
+            return []
+        listed = {name.casefold(): label for _, _, label, name, _ in pattern_review.charts.bindings(load("Info.dat"))}
+        grids = {name: [n for n in pattern_review.notes(load(name), name) if start <= n[0] < end]
+                 for name in listed if own in listed and name in files}
+    found = []
+    for name, grid in grids.items():
+        if name != own and grid and grids[own]:
+            same = pattern_review.repeated(grids[own], grid, most)
+            found.append(dict(file=files[name], label=listed[name], **dict(same, sameHands=same["sameHands"][0])))
+    return found
+
+
 def interval(value):
     try:
         left, right = value.split(":")
@@ -259,8 +378,32 @@ def main():
     try:
         chart = read_chart(args.path, args.member)
         result = review(chart, args.start, args.end, args.gimmick, args.hjd, args.rotation, args.examples)
+        if rows := heights(chart, args.start, args.end):
+            result["rows"] = dict(scope="하단/중단/상단에 놓인 비율(%)이고 upCuts는 올려베기만, beats는 32박씩입니다. "
+                                        "목표나 통과 기준이 아닙니다.", **rows)
+            result["width"] = dict(scope="doubles는 두 손이 함께 칠 때 걸친 열의 수와 횟수입니다. 4면 1열과 4열입니다. "
+                                         "outside는 왼손은 1열, 오른손은 4열만 친 가장 긴 구간입니다.",
+                                   **widths(chart, args.start, args.end))
+        for name, measure, scope in (
+                ("diagonals", diagonals, "alone은 ↑↓ 사이에서 혼자 제자리나 손이 가는 반대쪽으로 기운 타, inRun은 한자리에서 이어지는 연타에서 "
+                                         "중간이나 양 끝만 기운 타, inward는 앞뒤에 같은 기울기가 없는 왼손 1열 ↗와 오른손 4열 ↖입니다. "
+                                         "L과 R은 손별 박입니다."),
+                ("hidden", hidden, "높이가 다른 앞 노트에 가려 있다가 치기 0.35초 전이 지나서야 드러나는 노트입니다. "
+                                   "left는 드러난 뒤 칠 때까지 남는 초입니다. 같은 칸을 잇는 연타는 세지 않습니다.")):
+            try:
+                result[name] = dict(scope=scope, **measure(args.path, chart, args.member, args.start, args.end))
+            except (AttributeError, ImportError, KeyError, OSError, TypeError, ValueError) as exc:
+                result[name] = "재지 못했습니다: "+f"{type(exc).__name__}: {exc}"
         if args.cuts:
             result["cuts"] = cuts(chart, args.start, args.end)
+        try:
+            others = other_charts(args.path, args.member, args.start, args.end, args.examples)
+            if others:
+                result["otherCharts"] = dict(scope="sameHands는 이 난이도의 타격 가운데 저쪽도 같은 박에 같은 손으로 치는 "
+                                                   "비율입니다. 목표나 통과 기준이 아닙니다.",
+                                             charts=others)
+        except (AttributeError, KeyError, OSError, TypeError, ValueError) as exc:
+            print("다른 난이도와 대조하지 못했습니다:", exc, file=sys.stderr)
         print(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=2))
     except (BadZipFile, OSError, ValueError, TypeError, OverflowError) as exc:
         p.error(str(exc))

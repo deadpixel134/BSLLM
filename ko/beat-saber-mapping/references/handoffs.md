@@ -12,7 +12,7 @@
 
 - **메인**은 [원 요청과 영상](stage-review.md)을 맞추고, 두 담당의 청취와 분석 추정을 구분해 합쳐. 엇갈린 구절만 다시 확인해.
 - **판본을 구분해.** 초기화 후 `python -B scripts/stage_review.py DIR --editions`로 게임 음원 출처(`recording`)와 영상별 출처(`videos`)를 대조해. 무인 모드에서는 실제 영상 파일의 해시와 길이도 돌아와. 두 담당은 이 표에 맞춰 시차와 편집점을 기록하고, 합칠 때 문서의 링크와 화면·소리의 시각을 다시 확인해. 같은 주소라도 게임에 더해진 무음을 살펴.
-- **채보 담당 한 명**은 각 판본의 리듬과 손동작을 설계하고 실제 노트와 Arc를 남겨. 같은 칸의 긴 반복과 판본끼리 거의 같은 타격 시각을 찾아 해당 소절의 소리와 맞춰 봐. 소리와 손의 흐름에 맞는 반복은 살려. 생성기에서 같은 칸의 네 번째 타격을 일괄 탈락시키거나 다른 곡과 겹친다는 이유만으로 후보를 감점하지 마.
+- **채보 담당 한 명**은 각 판본의 리듬과 손동작을 설계하고 실제 노트와 Arc를 남겨. 같은 칸의 긴 반복과 판본끼리 [거의 같은 타격](flow.md#검사-결과-읽기)을 찾아 해당 소절의 소리와 맞춰 봐. 소리와 손의 흐름에 맞는 반복은 살려. 생성기에서 같은 칸의 네 번째 타격을 일괄 탈락시키거나 다른 곡과 겹친다는 이유만으로 후보를 감점하지 마.
 - **연출 담당 한 명**은 [구절과 장면](stage-review.md)을 검토하고 곡 전용 동작·조명·문자와 필요한 에셋을 만들어. 노트·회피·시점은 건드리지 마. 분리해서 출력한 무대 영상에는 [원래 카메라와 잘라낸 범위](stage-readability.md#잘라낸-영상과-노트를-합칠-때)를 함께 넘겨. 둘 다 하위 에이전트를 다시 만들지 마.
 - 두 담당의 분석을 병렬로 하고 맡은 범위에 필요한 검토를 마치면 제작해. 공통 도구는 재사용해도 각 곡의 강세·가사·장면을 다른 곡의 순번 규칙으로 정하지 마. 담당이 남긴 시각과 근거를 공유해.
 - **새 무대는 첫 빌드에서 한 번 보여 주는 걸 권해.** 연출 담당이 서로 다른 여섯 구간쯤을 세로 화각 60°와 100°로 한 장에 모아 메인에게 보내. 보컬곡이면 움직이는 자막 한두 줄을 등장부터 퇴장까지 이어지는 그림으로 함께 넣어. 메인은 과하지 않은지, 인물이 있는지, 깨져 보이는 곳, 링과 정면 조명, 가사의 자리와 움직임을 보고 답해. 담당은 멈춰서 기다리지 말고 구도와 상관없는 일을 이어 가. 작은 수정이면 생략하고, 혼자 맡았으면 스스로 봐.
@@ -37,7 +37,7 @@ python -B scripts/mapping_progress.py DIR --song 7 --recording DIR/build/song.eg
 ~~~
 
 - 파일 경로는 `DIR`이 아니라 명령을 실행하는 폴더가 기준이야.
-- `--lead`는 음원 앞에 더한 무음(초)이야. 없으면 0을 적어. `Info.dat`의 `_songTimeOffset`이 0이 아니면 `--offset`에도 같은 값을 적어. 길이와 해시는 도구가 읽어. **0박은 이 파일의 0초야.** `--offset`이 있으면 그 초가 0박이야.
+- `--lead`는 음원 앞에 더한 무음(초)이야. 없으면 0을 적어. 기존 맵의 음원을 이어받아 모르면 원곡이나 영상과 [시간 차이를 재](stage-tools.md#영상의-시간-맞추기). `videoMinusAudio`가 −2면 앞에 2초를 더한 음원이야. `Info.dat`의 `_songTimeOffset`이 0이 아니면 `--offset`에도 같은 값을 적어. 길이와 해시는 도구가 읽어. **0박은 이 파일의 0초야.** `--offset`이 있으면 그 초가 0박이야.
 - 최종 검사는 ZIP 속 음원과 오프셋을 이 기록과 대조해. 다르면 실패해.
 - 음량을 고치거나 다시 인코딩했으면 새 파일로 같은 명령을 다시 실행해. 도구가 앞 파일과 시각, 파형, 전곡의 게인을 비교해. 같은 녹음이면 채보, 무대, 가사 기록은 그대로 쓰고 합친 ZIP만 다시 확인해.
 - 시작이나 길이, 파형이 다르거나 비교하지 못하면 `recheck`에 다시 볼 역할이 나와. 비교에는 앞 파일과 FFmpeg, NumPy, SciPy가 필요해. 바뀐 만큼 노트, 가사, 장면의 박을 옮겨. 영향이 없으면 `--checked`에 이유를 적어 같은 산출물을 다시 `ready`로 저장해. 가사 파일의 `audio`도 새 음원을 확인한 뒤 고쳐.
@@ -57,15 +57,17 @@ python -B scripts/mapping_progress.py DIR --song 7 --recording DIR/build/song.eg
 1. **난이도 파일** — 채보의 사본에 무대 파일의 `basicBeatmapEvents`와 `customData`를 더해. 목록은 이어 붙여 박 순서로 정렬하고 `materials`는 합쳐. 무대의 제작 코드를 받았으면 `Stage.merge(채보)`가 이걸 해 줘. 노트, 벽, BPM 이벤트는 채보 그대로 둬.
 2. **`Info.dat`** — 무대 담당이 고른 환경과 표지, 판본마다 파일명, 표시명, NJS, 점프 오프셋을 적어. 쓴 모드는 판본마다 선언해. **Noodle Extensions와 Vivify는 `_requirements`에, Chroma는 `_requirements`나 `_suggestions`에 있어야 게임에서 켜져.** 음원 파일과 `_songTimeOffset`은 등록한 것을 써.
 3. **ZIP** — `Info.dat`, 난이도 파일, 음원, 표지와 쓰는 번들을 폴더 없이 맨 위에 넣어. 번들은 `bundle-check.json`의 `colorSpace`가 `Linear`인지 먼저 봐. `stage-sources.json`의 `zip` 이름으로 `DIR`에 둬. 채보 전용은 `DIR` 밖의 ZIP 폴더에 둬.
-4. **검사** — 무대 담당이 `--next`에 `--inspect`를 남겼으면 합친 직후 그것부터 돌려. 그다음 아래를 돌리고 [완성본을 본 뒤](quality.md) `--inspect`와 `--final`로 끝내. 걸리면 만든 담당에게 돌려보내고 1번부터 다시 묶어. 무대가 있으면 노트를 가리는지도 봐.
-   - **도형과 벽은 `stage_sight.py`** — 난이도마다 180초 안쪽으로 나눠 돌려. 채보 폴더와 합친 폴더에 각각 `Info.dat`를 둬. 앞 폴더의 것은 합친 `Info.dat`에서 모드 선언과 번들 항목만 뺀 사본이야. 환경이나 NJS가 다르면 비교하지 않고 멈춰. `findings`의 시각에 정말 가리는지 봐. `judged`가 `part`면 `unread`에 적힌 것은 안 본 거고, 종료 코드 3은 읽을 모양이 하나도 없었다는 뜻이야. 통과로 적지 마.
-   - **Vivify 번들은 [`stage_backdrop.py`](stage-focus.md#빈-배경과-기본-조명은-조건에-맞을-때만-고치기)** — 합친 맵 폴더에 한 번 돌리면 같은 무대를 쓰는 난이도를 모두 보고, 무대에 절반 넘게 가려진 노트를 `노트 가림` 후보로 알려 줘. 도형과 벽 없이 번들로만 만든 무대는 이것만 돌려. 노트를 넣은 [그림](stage-focus.md#노트와-자막을-그림으로-보기)도 그려 줘.
+4. **검사** — 무대 담당이 `--next`에 `--inspect`를 남겼으면 합친 직후 그것부터 돌려. 그다음 아래를 돌리고 [완성본을 본 뒤](quality.md) `--inspect`와 `--final`로 끝내. 걸리면 만든 담당에게 돌려보내고 1번부터 다시 묶어. 무대가 있으면 노트를 가리는지도 봐. **Vivify 번들로만 만든 무대는 `stage_backdrop.py`만, 도형과 벽으로만 만든 무대는 `stage_sight.py`만 돌려.** 둘 다 썼을 때만 둘 다 돌려.
+   - **Vivify 번들은 [`stage_backdrop.py`](stage-focus.md#빈-배경과-기본-조명은-조건에-맞을-때만-고치기)** — 합친 맵 폴더에 한 번 돌리면 같은 무대를 쓰는 난이도를 모두 보고, 무대에 절반 넘게 가려진 노트를 `노트 가림` 후보로 알려 줘. 노트를 넣은 [그림](stage-focus.md#노트와-자막을-그림으로-보기)은 번들이 없는 무대도 그려 줘.
+   - **도형과 벽은 `stage_sight.py`** — 난이도마다 180초 안쪽으로 나눠 돌려. 앞에는 채보 담당의 폴더를 그대로 넣고 `--draft-info`를 붙여. 그쪽 `Info.dat`에는 환경이 임시로 적혀 있어서, 안 붙이면 비교하지 않고 멈춰. NJS나 BPM이 다르면 붙여도 멈춰. `findings`의 시각에 정말 가리는지 봐. `judged`가 `part`면 `unread`에 적힌 것은 안 본 거고, 종료 코드 3은 읽을 모양이 하나도 없었다는 뜻이야. 통과로 적지 마.
    - 영상, 화면 효과, 애니메이터, 빛 번짐은 둘 다 못 봐. 출력에 나온 것과 함께 종류와 시각을 미확인으로 알려.
 
 ~~~sh
 python -B -X utf8 scripts/map_loudness.py DIR/01.zip --check
-python -B -X utf8 scripts/stage_sight.py chart/ExpertPlusStandard.dat merged/ExpertPlusStandard.dat --span 0 170 --near 0.65 --motion
+# Vivify 번들
 python -B -X utf8 scripts/stage_backdrop.py merged --out "새 결과 폴더"
+# 도형과 벽
+python -B -X utf8 scripts/stage_sight.py chart/ExpertPlusStandard.dat merged/ExpertPlusStandard.dat --draft-info --span 0 170 --near 0.65 --motion
 ~~~
 
 ## 진행을 저장하고 이어 가기
@@ -87,7 +89,7 @@ python -B scripts/mapping_progress.py DIR --song 7 --brief
 ### 멈췄다 이어 갈 때
 
 - v4의 별도 무대 파일은 무대 담당이 맡아. 설정한 Cinema와 직접 만든 번들도 인계해.
-- v2 Info에 Windows용 Vivify 번들을 넣었다면 Unity에서 실제 CRC로 다시 연 `bundleWindows2021.vivify`와 그때의 `bundle-check.json`을 각각 인계해. 검사 파일에는 번들의 `sha256`, Unity의 정수 `crc`, 다시 읽은 경로 목록 `entries`, 빌드한 프로젝트의 [색 공간](stage-build.md#unity에서-windows-번들-만들기) `colorSpace`를 넣고 ZIP 밖에 둬. 합칠 때 앞의 세 값과 각 판본의 직접 지정 경로(`assets/…`)를 확인해. 속성·양안 셰이더와 게임 동작은 별도로 봐.
+- v2 Info에 Windows용 Vivify 번들을 넣었다면 Unity에서 실제 CRC로 다시 연 `bundleWindows2021.vivify`와 그때의 `bundle-check.json`을 각각 인계해. 검사 파일은 [정해진 형식](stage-build.md#unity에서-windows-번들-만들기)으로 적어 ZIP 밖에 둬. 합칠 때 번들의 `sha256`, Unity의 정수 `crc`, 다시 읽은 경로 목록 `entries`와 각 판본의 직접 지정 경로(`assets/…`)를 확인해. 속성·양안 셰이더와 게임 동작은 별도로 봐.
 - 할당량이 부족해지면 새 위임을 멈춰. 끝내지 못하는 곡은 해당 역할만 `blocked`와 이유로 저장하고 나머지 곡을 끝내. 갑자기 끊겼거나 대화가 요약됐으면 같은 DIR을 먼저 조회하고 자기 역할의 `--handoff`를 먼저 실행해. 저장할 때마다 출력 끝의 `afterSummary`에 그 명령이 나와. `--brief`에서 `--song`을 빼면 모든 곡의 상태가 보여. 실제 실행 중인 담당과 중간 파일부터 대조해. 중복 호출이나 자동 재시도를 예약하지 마.
 - 재개 시 그대로인 `ready`는 재사용해. `missing`·`working`·`blocked`는 원인 해소 후 남은 구간부터, `stale`이면 `recordedState`에서 직전 저장 상태를 보고 `recheck`에 적힌 변경과 그에 의존한 작업을 확인해. 직전에 `blocked`였다면 `next`의 원인부터 해결해. 저장 기록만으로 현재 담당자가 멈췄다고 판단하지 마. 같은 입력에 대한 지난 동의와 수동 편집을 지켜. 이미 끝낸 범위를 의도적으로 다시 열 때만 `--reopen`을 써.
 - 메인은 [완성본 품질 검토](quality.md)와 최종 검사 뒤 `package`, 설치 후 재검사까지 끝났을 때만 `install`을 기록해. 채보 전용은 두 단계에 `--file`로 별도 ZIP도 줘. 기록은 DIR 안의 `mapping-progress`에 원자적으로 교체해. 중단 직전 설치됐을 수 있으니 재실행 전에 [실제 설치본과 영수증](install.md)을 대조해.

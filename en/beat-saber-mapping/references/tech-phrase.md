@@ -13,6 +13,8 @@ The two cuts per hand both point downward. Preserve that twist when intended. Ch
 
 ## Choose the path before drawing the arc
 
+**A Tech chart made beside an Expert+ is not that Expert+ with other angles.** For each phrase choose again which sound it follows and which hand takes it. Keep the same hits where they suit the phrase best. `otherCharts` in the [quick check](flow.md) shows where the two match.
+
 ```sh
 python -B scripts/tech_phrase.py ExpertPlus.dat --start 8 --end 12 --bpm 120 --context 3
 python -B scripts/tech_phrase.py ExpertPlus.dat --start 8 --end 12 --bpm 120 --option "L:8:2 R:9:1:3:0" --lock L:9

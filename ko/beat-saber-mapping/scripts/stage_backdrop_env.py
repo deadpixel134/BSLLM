@@ -1,8 +1,8 @@
 """Read built-in environments out of the local game files: light tubes (place, size, light number), which event drives which light, solid meshes, and spinning rings.
-Read-only. Needs UnityPy and NumPy. Results go to the local cache, never into the skill or a map ZIP, so stage_backdrop.py needs no game files later.
+Read-only. Extraction needs UnityPy and NumPy. Results go to the local cache, never into the skill or a map ZIP, so stage_backdrop.py needs no game files later.
 python -B stage_backdrop_env.py GAME_ROOT BigMirrorEnvironment [more names]
 python -B stage_backdrop_env.py GAME_ROOT --all        every environment that is not in the cache yet, three at a time
-python -B stage_backdrop_env.py GAME_ROOT --list       names in this game version, and which are cached"""
+python -B stage_backdrop_env.py GAME_ROOT --list       names in this game version, and which are cached. Without UnityPy or NumPy, only local cache entries"""
 import argparse,glob,json,os,subprocess,sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -12,14 +12,19 @@ ap=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescr
 for stream in (sys.stdout,sys.stderr):
     if hasattr(stream,'reconfigure'):stream.reconfigure(encoding='utf-8',errors=stream.errors)
 D=a.game_root+'/Beat Saber_Data/StreamingAssets/aa/StandaloneWindows64/'
+def cached(n):
+    try:
+        data=json.loads((OUT/(n+'.json')).read_text('utf-8'))
+        return isinstance(data,dict) and data.get('format')==FORMAT
+    except (OSError,ValueError):return False
 try:
     import numpy as np
     import UnityPy
     from UnityPy.helpers.MeshHelper import MeshHandler
-except ImportError as e:sys.exit(f'{e.name} 패키지가 없음. 별도 가상 환경에 설치해서 실행')
-def cached(n):
-    try:return json.loads((OUT/(n+'.json')).read_text('utf-8')).get('format')==FORMAT
-    except (OSError,ValueError):return False
+except ImportError as e:
+    if not a.list:sys.exit(f'{e.name} 패키지가 없음. 별도 가상 환경에 설치해서 실행')
+    for n in sorted(p.stem for p in OUT.glob('*.json')):print('있음 ' if cached(n) else '옛 형식 또는 손상 ',n)
+    print(f'뽑아 둔 환경만 적음. 이 게임에 있는 환경을 모두 보거나 새로 뽑으려면 {e.name} 패키지가 필요함',file=sys.stderr);sys.exit()
 def scenes(f):return [Path(k).stem for k in UnityPy.load(f).container.keys() if k.endswith('.unity')]
 where={n:f for f in glob.glob(D+'*environment_scenes_all*') for n in scenes(f)}                # the scene name is the environment name, the file name is not
 where={n:f for n,f in where.items() if n not in('MultiplayerEnvironment','TutorialEnvironment')}

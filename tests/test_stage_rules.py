@@ -195,6 +195,15 @@ class Rules(Fixture):
         self.assertNotIn("sha256", waiting["ratings"])  # Nothing for the stage worker to fill in.
         with self.assertRaisesRegex(ValueError, "Expert\\+\\+: missing or stale estimate.*sha256="):
             judge(self)  # Every role is ready now, so the lead has to record it.
+        trial = self.work / "trial"  # The stage worker still checks a trial after both roles were saved.
+        trial.mkdir()
+        (self.root / "1.zip").rename(trial / "1.zip")
+        late = self.cli("--inspect", "1", "--packages", trial)
+        self.assertEqual((set(late["waiting"]), "review" in late), ({"ratings"}, True))
+        self.assertIn("Expert++", late["waiting"]["ratings"])
+        (trial / "1.zip").rename(self.root / "1.zip")
+        self.assertIn("missing or stale estimate", self.cli("--inspect", "1", ok=False))
+        self.assertIn("missing or stale estimate", self.cli("--final", ok=False))
 
     def test_a_scene_on_the_wrong_target_says_what_counts(self):
         review = self.sr.scene_review

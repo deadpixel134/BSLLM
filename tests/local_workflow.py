@@ -1,5 +1,6 @@
 """Optional integration test. Uses FFmpeg, ffprobe, NumPy, SciPy and yt-dlp on synthetic localhost media."""
 from functools import partial
+import hashlib
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import importlib
 import json
@@ -171,6 +172,11 @@ class Pipeline(Fixture):
             receipt = installer.install(package, **options)
             self.assertEqual(receipt["status"], "installed")
             self.assertEqual(receipt["files"], installer.files(levels / "1"))
+            info = json.loads((levels / "1" / "Info.dat").read_bytes())   # the hash a playlist entry needs
+            charts = [d["_beatmapFilename"] for group in info["_difficultyBeatmapSets"] for d in group["_difficultyBeatmaps"]]
+            raw = b"".join((levels / "1" / name).read_bytes() for name in ("Info.dat", *charts))
+            self.assertEqual(receipt["levelHash"], hashlib.sha1(raw).hexdigest().upper())
+            self.assertEqual(installer.brief(receipt)["levelHash"], receipt["levelHash"])
             self.assertEqual(installer.install(package, **options)["status"], "already_installed")
             (levels / "1" / "chart-0.dat").write_bytes(b"user edit")
             with self.assertRaises(ValueError):

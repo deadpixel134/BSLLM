@@ -26,4 +26,6 @@ For a renamed revision, use `--previous` with the prior receipt or prior verifie
 
 Check [audio and synchronization](audio-levels.md) on the actual ZIP and installed song. If the installed audio hash matches the verified file, reuse the comparison. For audio-only work, compare every other file with the previous receipt. For a stage-only edit verify [all difficulties](stage-readability.md) and the unchanged audio. Do not install while a required difficulty choice remains open.
 
+**A song in a playlist (`.bplist`) drops out of it when its files change**, because the entry still names the old hash. If the user asked, back up the playlist and replace only that entry's `hash` with `levelHash` from the result, and the part after `custom_level_` in `levelid` if there is one. Leave other entries and the order alone. Otherwise just say that it drops out.
+
 On Windows the [game access check](../scripts/game_access.py) opens the folder and media for reading and charts for read/write without relying on Administrators. If a fresh staging copy is inaccessible, only that candidate can receive the required grants for the current user. Recheck before and after replacement. Existing permissions stay unchanged. Check separately if the game uses another account.

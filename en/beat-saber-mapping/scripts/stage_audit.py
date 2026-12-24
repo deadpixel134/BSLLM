@@ -24,6 +24,9 @@ FIELDS = ("_difficulty", "_difficultyRank", "_beatmapFilename",
           "_noteJumpMovementSpeed", "_noteJumpStartBeatOffset")
 SCREEN = ("_beatsPerMinute", "_songTimeOffset", "_shuffle", "_shufflePeriod",
           "_environmentName", "_songFilename")
+DRAFT = "If the baseline is the chart worker's folder, with a temporary environment in its Info.dat, add --draft-info"
+DRAFT_HELP = ("The baseline is the chart worker's folder and its Info.dat still has a temporary environment, preview or author. "
+              "Difficulty, NJS, offset, tempo and audio must match all the same")
 
 
 def read(f):
@@ -61,25 +64,44 @@ def plain(err):
             "This tool cannot read it. Not a verdict on the stage")
 
 
-def same_setup(before, after, filename):
+def same_setup(before, after, filename, draft=False):
+    """With draft, the first Info.dat is the one the chart worker used while the stage was still being made."""
     a, u = binding(before, filename)
     b, v = binding(after, filename)
     changed = ([] if a == b else ["_beatmapCharacteristicName"]) + [k for k in FIELDS if u.get(k) != v.get(k)] + [
-        k for k in SCREEN if before.get(k) != after.get(k)]
-    require(not changed, f"Difficulty, NJS, clock or environment changed: {', '.join(changed)}")
+        k for k in SCREEN if before.get(k) != after.get(k) and not (draft and k == "_environmentName")]
+    require(not changed, f"Difficulty, NJS, clock or environment changed: {', '.join(changed)}"
+            + (f". {DRAFT}" if changed == ["_environmentName"] else ""))
     return u, v
 
 
-def same_play(before, result, info_before, info, filename):
+def same_play(before, result, info_before, info, filename, draft=False):
     """Both charts need the same notes, timing and environment. The stage itself is not judged here."""
     require(str(result.get("version", "")).startswith("3.") and gameplay(before)==gameplay(result),
             "v3 gameplay or timing differs from baseline")
-    same_setup(info_before, info, filename)
+    same_setup(info_before, info, filename, draft)
     require(info.get("_songTimeOffset", 0) == 0, "Resolve nonzero audio offset by anchor before auditing")
 
 
-def check_info(before, after, filename):
-    u, v = same_setup(before, after, filename)
+def stable(info):
+    """Info.dat without what a stage may add, the mod lists and the Windows bundle."""
+    v=copy.deepcopy(info)
+    root=v.get("_customData",{})
+    bundles=root.get("_assetBundle",{})
+    bundles.pop("_windows2021",None)
+    if not bundles:root.pop("_assetBundle",None)
+    if not root:v.pop("_customData",None)
+    for group in v["_difficultyBeatmapSets"]:
+        for item in group["_difficultyBeatmaps"]:
+            cd=item.get("_customData",{})
+            cd.pop("_requirements",None)
+            cd.pop("_suggestions",None)
+            if not cd:item.pop("_customData",None)
+    return v
+
+
+def check_info(before, after, filename, draft=False):
+    u, v = same_setup(before, after, filename, draft)
     old = u.get("_customData") or {}
     new = v.get("_customData") or {}
     require(all(new.get(k) == value for k, value in old.items() if k not in ("_requirements", "_suggestions")),
@@ -92,23 +114,9 @@ def check_info(before, after, filename):
     require(isinstance(offered,list) and set(old.get("_suggestions", [])) <= set(offered) | set(needed),
             "Invalid or removed suggestions")
     # Only additions to the mod lists and to the Windows bundle field may differ.
-    def stable(m):
-        v=copy.deepcopy(m)
-        root=v.get("_customData",{})
-        bundles=root.get("_assetBundle",{})
-        bundles.pop("_windows2021",None)
-        if not bundles:root.pop("_assetBundle",None)
-        if not root:v.pop("_customData",None)
-        for group in v["_difficultyBeatmapSets"]:
-            for item in group["_difficultyBeatmaps"]:
-                cd=item.get("_customData",{})
-                cd.pop("_requirements",None)
-                cd.pop("_suggestions",None)
-                if not cd:item.pop("_customData",None)
-        return v
-    left, right = stable(before), stable(after)
-    require(left==right, f"Unrelated Info.dat changes: {', '.join(unlike(left, right)[:6])}. "
-            "Copy the merged Info.dat and take out only the mod lists and the bundle entry")
+    other = unlike(stable(before), stable(after))
+    require(draft or not other, f"Unrelated Info.dat changes: {', '.join(other[:6])}. "
+            f"Undo what the stage did not need. {DRAFT}")
     for group in before["_difficultyBeatmapSets"]:
         for item in group["_difficultyBeatmaps"]:
             file=item["_beatmapFilename"]
@@ -167,9 +175,71 @@ def additions(before, result):
                 basicBeatmapEvents=diff["basicBeatmapEvents"])
 
 
-def audit(before, result, info_before, info, chart_name, proof=None, bundle=None, end=None):
-    same_play(before, result, info_before, info, chart_name)
-    mods = check_info(info_before, info, chart_name)
+def load_report(proof, bundle, info):
+    """Check the bundle-check.json that is handed off with a Windows bundle. Name everything it lacks at once,
+    so that nobody has to read this source to write one."""
+    where = "See references/stage-tools.md#build-a-vivify-bundle-in-linear-color"
+    require(isinstance(proof, dict), f"A Vivify stage needs --proof with the bundle-check.json of its bundle. {where}")
+    lacks = [k for k, kind in (("sha256",str),("crc",int),("entries",list),("floatProperties",list))
+             if not isinstance(proof.get(k), kind)]
+    lacks += [k for k in ("loaded","supported","materialsLinked","resets") if not proof.get(k)]
+    if proof.get("platform") != "StandaloneWindows64":
+        lacks.append('platform "StandaloneWindows64"')
+    require(not lacks, f"bundle-check.json lacks {', '.join(lacks)}. Add each to that file once Unity has confirmed it, "
+            f"never before. {where}")
+    require(bundle and Path(bundle).name=="bundleWindows2021.vivify" and
+            hashlib.sha256(Path(bundle).read_bytes()).hexdigest()==proof["sha256"].lower(),
+            "bundle-check.json belongs to a different bundle. Its sha256 is not the one of bundleWindows2021.vivify")
+    bound = ((info.get("_customData") or {}).get("_assetBundle") or {}).get("_windows2021")
+    require(bound==proof["crc"] and 0 < bound < 2**32,
+            f"Info.dat gives the bundle CRC {bound}, bundle-check.json {proof['crc']}")
+
+
+def check_lights(events, baseline, required):
+    """Check timing for every command. Only persistent groups need an explicit off."""
+    locked = {e["et"] for e in baseline}
+    latest, state, counts, unverified = {}, {}, Counter(), []
+    fields = {"b", "et", "i", "f"}
+    for e in events:
+        g, value, beat = e["et"], e["i"], clean(e["b"])
+        at = f"et={g}, i={value}, beat={beat}"
+        data = e.get("customData", {})
+        require(type(g) is int and g >= 0 and type(value) is int and value >= 0
+                and beat >= 0 and clean(e["f"]) > 0 and isinstance(data, dict)
+                and set(e) in (fields, fields | {"customData"}), f"Invalid light fields at {at}")
+        require(g not in locked and beat > latest.get(g, -1), f"Conflicting light command at {at}")
+        latest[g] = beat
+        if "color" in data:
+            vec(data["color"], 4)
+            required.add("Chroma")
+        if g <= 4:
+            require(not data or (value and set(data) == {"color"}), f"Bad color metadata at {at}")
+            kind = {0: "off", 1: "on", 3: "fade", 4: "transition"}.get(value)
+        elif g in (12, 13):
+            kind = {0: "spinOff", 1: "spin"}.get(value)
+            if value == 1 or data:
+                require(value and set(data) == {"speed", "direction"}
+                        and type(data["direction"]) is int and data["direction"] in (0, 1)
+                        and 0 < clean(data["speed"]) <= 4, f"Bad spin metadata at {at}")
+                required.add("Chroma")
+        elif g == 8 and value == 0 and not data:
+            counts["ringRotation"] += 1
+            continue
+        else:
+            kind = None
+        if kind is None:
+            unverified.append(dict(et=g, i=value, b=beat))
+            continue
+        counts[kind] += 1
+        state[g] = value
+    active = sorted(g for g, value in state.items() if value)
+    require(not active, f"Light or spin left active in groups {active}")
+    return sorted(state.keys() - {e["et"] for e in unverified}), counts, unverified
+
+
+def audit(before, result, info_before, info, chart_name, proof=None, bundle=None, end=None, draft=False):
+    same_play(before, result, info_before, info, chart_name, draft)
+    mods = check_info(info_before, info, chart_name, draft)
     clock = Clock(info["_beatsPerMinute"], before.get("bpmEvents", ()))
     layer = additions(before, result)
     cd = layer["customData"]
@@ -277,60 +347,44 @@ def audit(before, result, info_before, info, chart_name, proof=None, bundle=None
             require(min(v[2]+paths[t][1][2] for v in points(d["offsetPosition"],3)) > 0,
                     "Decorative wall crosses viewer")
     if "Vivify" in required:
-        require(proof and proof.get("platform")=="StandaloneWindows64", "Windows bundle proof required")
-        require(proof and bundle and proof.get("loaded") and proof.get("supported")
-                and proof.get("materialsLinked") and proof.get("resets"), "Missing native build/load proof")
-        require(Path(bundle).name=="bundleWindows2021.vivify" and
-                hashlib.sha256(Path(bundle).read_bytes()).hexdigest()==proof["sha256"], "Different bundle")
-        require(info["_customData"]["_assetBundle"]["_windows2021"] == proof["crc"]
-                and 0 < proof["crc"] < 2**32, "Info CRC differs from Unity CRC")
-        require(len(started)==1 and all(v[1]==proof["prefab"] and v[1] in proof["entries"]
-                                        for v in started.values()), "Check prefab reference")
+        load_report(proof, bundle, info)
+        entries = proof["entries"]
+        require(len(started)==1, f"Unsupported number of prefabs, {len(started)}. This check reads one. Review separately")
+        (_, prefab), = started.values()
+        require(prefab in entries and proof.get("prefab", prefab)==prefab, f"The bundle has no verified prefab {prefab}")
+        # The entries are the prefab and every material the chart controls. Older reports name two materials instead.
+        controlled = {proof[k] for k in ("material","motes") if k in proof} or {e for e in entries if e.endswith(".mat")}
         seen = set()
         for b,f,d in props:
             require(any(a<=b and f <= stopped[t]+1e-6 for t,(a,_) in started.items()), "Property outlives prefab")
-            require(d["asset"] in proof["entries"] and d["asset"] in {proof["material"],proof["motes"]},
-                    "Unverified material path")
+            require(d["asset"] in entries and d["asset"] in controlled, f"The bundle has no verified material {d['asset']}")
             for p in d["properties"]:
                 pair = (d["asset"],p["id"])
                 require(set(p)=={"type","id","value"} and p["type"]=="Float" and p["id"] in proof["floatProperties"] and pair not in seen,
-                        "Unknown or overlapping shader property")
+                        f"Unknown or overlapping shader property {p.get('id')} of {d['asset']}")
                 points(p["value"],1,True,p["id"]=="_Presence")
                 seen.add(pair)
-        require(all((proof[k],"_Presence") in seen for k in ("material","motes")), "Incomplete material lifecycle")
+        idle = sorted(m for m in controlled if (m,"_Presence") not in seen)
+        require(not idle, f"Incomplete material lifecycle. No _Presence shows and hides {', '.join(idle)}")
     else:
         def bundle_id(i):return i.get("_customData",{}).get("_assetBundle",{}).get("_windows2021")
         require(bundle_id(info_before)==bundle_id(info),"Unexpected Windows bundle edit")
-    groups = {}
-    if layer["basicBeatmapEvents"]:
+    events = layer["basicBeatmapEvents"]
+    if events:
         require(not any(result.get(k) for k in ("lightColorEventBoxGroups","lightRotationEventBoxGroups",
             "lightTranslationEventBoxGroups","vfxEventBoxGroups")),"Unknown overlap with event boxes")
-    locked = {e["et"] for e in before.get("basicBeatmapEvents",())}
-    for e in layer["basicBeatmapEvents"]:
-        g = e["et"]
-        require(set(e)==({"b","et","i","f","customData"} if e["i"] else {"b","et","i","f"})
-                and clean(e["f"])>0 and type(g) is int, "Unexpected light or spin field")
-        require(g in (0,1,2,3,4,12,13) and g not in locked and e["b"]>=0 and e["i"] in (0,1)
-                and e["b"] > groups.get(g,(-1,None))[0], "Unknown or conflicting light command")
-        if e["i"]:
-            require(set(e["customData"])==({"color"} if g<=4 else {"speed","direction"}), "Bad color or spin metadata")
-            required.add("Chroma")
-            if g<=4:
-                vec(e["customData"]["color"],4)
-            else:
-                require(e["customData"]["direction"] in (0,1) and 0 < clean(e["customData"]["speed"]) <= 4, "Check spin")
-        groups[g]=(e["b"],e["i"])
-        ends.append(e["b"])
-    require(all(i==0 for _,i in groups.values()), "Light or spin left active")
+    cleared, commands, unverified = check_lights(events, before.get("basicBeatmapEvents", ()), required)
+    ends.extend(e["b"] for e in events)
     require(not required-mods, f"Missing requirements {sorted(required-mods)}")
     require(ends, "No new visual cues")
     last = clock.second(max(ends))
     require(end is None or last<=end+1e-5, "Effect crosses cut")
     return dict(chart=chart_name, gameplay=gameplay(result), layer=digest(layer),
                 tracks=len(anim), geometry=len(objs), switchedOff=len(hidden), fakes=len(fake), prefabs=len(started),
-                lights=len(layer["basicBeatmapEvents"]), cleared=sorted(groups),
+                lights=len(events), cleared=cleared, lightCommands=dict(commands), unverifiedLights=unverified,
                 lastSec=round(last,6), requirements=sorted(required),
-                checked="v3 generated layer, source gameplay and bindings. No visibility or runtime claim")
+                **({"infoChanges": unlike(stable(info_before), stable(info))} if draft else {}),
+                checked="v3 generated layer except unverifiedLights, source gameplay and bindings. No visibility or runtime claim")
 
 
 if __name__=="__main__":
@@ -340,14 +394,15 @@ if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("before",type=Path)
     p.add_argument("after",type=Path)
-    p.add_argument("--proof",type=Path)
+    p.add_argument("--proof",type=Path,help="the bundle-check.json handed off with a Vivify bundle")
     p.add_argument("--end",type=float)
+    p.add_argument("--draft-info",action="store_true",help=DRAFT_HELP+". Every other difference is listed as infoChanges")
     a=p.parse_args()
     try:
         require(a.before.name==a.after.name and a.before.resolve()!=a.after.resolve(),"Use separate folders with matching filenames")
         v=a.after.parent
         r=audit(read(a.before),read(a.after),read(a.before.parent/"Info.dat"),read(v/"Info.dat"),a.after.name,
-                read(a.proof) if a.proof else None,v/"bundleWindows2021.vivify",a.end)
+                read(a.proof) if a.proof else None,v/"bundleWindows2021.vivify",a.end,a.draft_info)
         print(json.dumps(r,ensure_ascii=False,indent=2))
     except (AttributeError,TypeError,KeyError,IndexError,ValueError,OSError) as e:
         sys.exit(f"stage audit failed: {plain(e)}")

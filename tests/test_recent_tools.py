@@ -82,6 +82,60 @@ class Cases:
         self.assertEqual((report["status"], report["changed"]), ("waiting_for_game", False))
         self.assertEqual(list(levels.iterdir()), [])
 
+    def test_cached_environments_without_unitypy(self):
+        # Make the import fail even on a machine with the package installed.
+        (self.work / "numpy.py").touch()
+        (self.work / "UnityPy.py").write_text("raise ImportError(name='UnityPy')", encoding="utf-8")
+        env = dict(LOCALAPPDATA=str(self.work), PYTHONPATH=str(self.work))
+        name = "stage_backdrop_env.py"
+        self.assertEqual(self.run_tool(name, self.work, "--list", **env).stdout, "")
+        cache = self.work / "beat-saber-mapping/env"
+        cache.mkdir(parents=True)
+        for n, text in (("Zed", "[]"), ("Old", '{"format":1}'), ("Bad", "{"), ("Alpha", '{"format":4}')):
+            (cache / (n + ".json")).write_text(text, encoding="utf-8")
+        result = self.run_tool(name, self.work, "--list", **env)
+        lines = result.stdout.splitlines()
+        self.assertEqual([line.split()[-1] for line in lines], ["Alpha", "Bad", "Old", "Zed"])
+        self.assertNotEqual(lines[0].split()[0], lines[2].split()[0])
+        self.assertIn("UnityPy", result.stderr)
+        self.assertIn("UnityPy", self.run_tool(name, self.work, "--all", code=1, **env).stderr)
+
+    def test_light_audit_distinguishes_triggers_unknown_commands_and_conflicts(self):
+        before, after = self.work / "before", self.work / "after"
+        for folder in (before, after):
+            write_map(folder)
+            info = json.loads((folder / "Info.dat").read_text("utf-8"))
+            info["_difficultyBeatmapSets"][0]["_difficultyBeatmaps"][0]["_customData"] = {"_requirements": ["Chroma"]}
+            (folder / "Info.dat").write_text(json.dumps(info), encoding="utf-8")
+        src, dst = before / "Expert.dat", after / "Expert.dat"
+        chart = json.loads(src.read_text("utf-8"))
+
+        def audit(*events, code=0, end=5):
+            layer = chart["basicBeatmapEvents"] + list(events)
+            dst.write_text(json.dumps(dict(chart, basicBeatmapEvents=layer)), encoding="utf-8")
+            r = self.run_tool("stage_audit.py", src, dst, "--end", end, code=code)
+            return r.stderr if code else json.loads(r.stdout)
+
+        fade = dict(b=1, et=4, i=3, f=.6, customData=dict(color=[1, .2, .5, 1]))
+        ring = dict(b=1, et=8, i=0, f=1)
+        off = dict(b=3, et=4, i=0, f=1)
+        unknown = dict(b=4, et=9, i=0, f=1)
+        report = audit(fade, ring, dict(fade, b=2, i=4), off, unknown, dict(unknown, b=5, et=0, i=77))
+        self.assertEqual(report["lightCommands"], dict(fade=1, transition=1, off=1, ringRotation=1))
+        self.assertEqual(report["cleared"], [4])
+        self.assertEqual(report["unverifiedLights"], [dict(b=4, et=9, i=0), dict(b=5, et=0, i=77)])
+        self.assertEqual(report["lastSec"], 2.5)
+        self.assertEqual(audit(ring)["cleared"], [])
+        self.assertIn("crosses cut", audit(unknown, code=1, end=1))
+        self.assertIn("left active", audit(fade, code=1))
+        for pair in ((ring, ring), (unknown, unknown), (fade, fade), (dict(fade, et=2),)):
+            self.assertIn("Conflicting", audit(*pair, code=1))
+        for bad in (dict(fade, i=True), dict(fade, customData=dict(color=[1, 2])),
+                    dict(ring, f=-1), dict(unknown, et=-1), dict(unknown, customData=[]),
+                    dict(fade, et=12, i=1, customData=dict(direction=1, speed=5))):
+            with self.subTest(bad=bad):
+                self.assertIn("stage audit failed", audit(bad, dict(off, b=6), code=1))
+
     def test_scenery_names_come_from_the_local_game_file(self):
         def look(*args, code=0):
             return self.run_tool("stage_environment.py", "--environment", "SyntheticEnvironment", *args, code=code,

@@ -24,15 +24,21 @@
 2. **프로젝트 색 공간을 게임과 같은 Linear(선형)로 맞춰.** Gamma(감마)에서 정한 색은 게임에서 더 밝고 뿌옇게 보일 수 있어.
    - **도구를 새로 만들면** 에셋을 넣기 전에 `PlayerSettings.colorSpace = ColorSpace.Linear`로 정하고, 빌드 직전에 다시 읽어 다르면 멈추게 해.
    - **있던 도구나 번들을 쓰면** 빌드 전에 그 프로젝트의 `PlayerSettings.colorSpace`나 `ProjectSettings/ProjectSettings.asset`의 `m_ActiveColorSpace`(0 Gamma, 1 Linear)를 읽어. Gamma면 도구부터 고치고, 그 도구로 만든 번들을 모두 다시 빌드해 색을 새로 맞춰. 다른 곡도 쓰는 도구면 메인에게 알려. 설정을 알 수 없는 번들의 색은 미확인이야.
-3. 예를 들어 배경 메시, 루프와 두 입자계를 프리팹으로 묶고 에디터 코드는 번들에서 제외해. 입자의 고개 기울기 추종을 끄고 속도·수량 상한·난수 시드를 확인해. 가사처럼 정확한 타이밍이 필요한 변화는 곡 시간으로 제어해.
+3. **번들에는 [고른 중심](stage-review.md#무엇으로-보여-줄까)만 넣어.** 가사나 물체가 중심이면 글자와 그 물체만 프리팹으로 묶고 하늘, 땅, 방은 만들지 마. 에디터 코드는 번들에서 제외해. 입자의 고개 기울기 추종을 끄고 속도·수량 상한·난수 시드를 확인해. 가사처럼 정확한 타이밍이 필요한 변화는 곡 시간으로 제어해.
 4. [Unity 양안 셰이더 지침](https://docs.unity3d.com/2021.3/Documentation/Manual/SinglePassInstancing.html)에 맞춰 인스턴스 ID와 눈별 출력 매크로를 확인해. 화면 텍스처는 눈별 배열 샘플링을 검토해. 빌드에서 실제로 필요한 셰이더 변형이 제거되지 않았는지 번들을 다시 열어 확인해.
 5. **색과 발광 입력을 따로 검사해.** 색과 밝기는 Linear로 그린 화면에서 정해. 재질의 일반 Color 속성과 sRGB 텍스처는 Unity가 선형으로 바꿔 주지만 셰이더에 적은 색, Vector, 전역 색, 정점 색은 그대로 들어갈 수 있어. 안 바뀌는 색만 `GammaToLinearSpace`로 한 번 바꿔. 입자 색은 Renderer의 Apply Active Color Space가 바꾸니 두 번 바꾸지 마. 반투명과 가산 효과는 겹친 밝기도 달라지니 설정만 바꾸고 끝내지 마. 투명 지형에서 색이 맞아도 알파가 커지면 발광이 강해질 수 있어. 빈 배경과 이미 빛이 있는 배경에 각각 두 번 그린 뒤 소멸 시점까지 RGBA를 확인해. 알파를 보존해야 하는 재질은 RGB만 쓰는 방법을 비교해. 전역 발광 설정을 바꾸지 마.
-6. 프리팹과 제어할 재질을 **같은 번들의 명시적 엔트리**로 만들어. 빌드 후 [Unity의 CRC 조회](https://docs.unity3d.com/2021.3/Documentation/ScriptReference/BuildPipeline.GetCRCForAssetBundle.html)로 CRC를 얻고 파일 SHA-256과 구분해. `AssetBundle.LoadFromFile`로 CRC를 넣어 다시 열어. 엔트리 경로·재질 참조 동일성·셰이더 지원·속성명과 타입·애니메이션 길이·기본 상태를 검사해. 번들을 다시 빌드하면 Info와 증거 파일도 같은 바이트 기준으로 갱신해.
+6. 프리팹과 제어할 재질을 **같은 번들의 명시적 엔트리**로 만들어. 빌드 후 [Unity의 CRC 조회](https://docs.unity3d.com/2021.3/Documentation/ScriptReference/BuildPipeline.GetCRCForAssetBundle.html)로 CRC를 얻고 파일 SHA-256과 구분해. `AssetBundle.LoadFromFile`로 CRC를 넣어 다시 열어. 엔트리 경로·재질 참조 동일성·셰이더 지원·속성명과 타입·애니메이션 길이·기본 상태를 검사해. **검사하는 스크립트가 확인한 결과를 아래 형식의 `bundle-check.json`에 직접 적게 해.** 인계와 8번의 `--proof`에 이 파일 하나를 그대로 써. 번들을 다시 빌드하면 Info와 이 파일도 같은 바이트 기준으로 갱신해.
 7. v2 Info의 `_customData._assetBundle._windows2021`에 실제 CRC를 쓰고 Windows 파일명은 `bundleWindows2021.vivify`로 맞춰. 곡의 다른 메타데이터를 보존해. 대상 난이도별 요구 사항을 합치고, 고유 ID로 `InstantiatePrefab` → `SetMaterialProperty` → 원래 값으로 복귀 → `DestroyObject`를 순서대로 넣어. 끝을 넘어가는 속성 애니메이션, 재사용한 재질의 다음 장면 오염, 잔류 입자를 확인해.
-8. 예를 들어 101.75초에 준비하고 102초부터 드러내. 111초에는 조명과 재질을 바꾸고 129.97초까지 숨긴 뒤 130초에 정리해. 아래 예시의 `--proof`에는 새로 만든 번들의 실제 검증 자료를 넣어. 확인하지 않은 성공 플래그를 쓰지 마.
+8. 예를 들어 101.75초에 준비하고 102초부터 드러내. 111초에는 조명과 재질을 바꾸고 129.97초까지 숨긴 뒤 130초에 정리해. 끝나면 아래처럼 검사해. 앞은 채보 담당의 폴더야. 이미 있던 맵에 무대만 더했으면 그 맵을 앞에 넣고 [`--draft-info`](stage-tools.md#함수와-검사-조건)를 빼.
 
 ```text
-python -B -X utf8 scripts/stage_audit.py "A/before/ExpertPlusStandard.dat" "A/ExpertPlusStandard.dat" --proof "A/bundle-check.json" --end 130
+python -B -X utf8 scripts/stage_audit.py "A/chart/ExpertPlusStandard.dat" "A/ExpertPlusStandard.dat" --draft-info --proof "A/bundle-check.json" --end 130
 ```
 
-이 검사기의 Vivify 범위는 **한 프리팹, 본체와 입자용 두 재질, 0으로 돌아오는 Float 속성, `_Presence`를 쓰는 예제 규약**이야. 다른 구조는 해당 번들의 참조·타입과 정리를 별도 검사하고 [ZIP 구성](checks.md#vivify와-noodle-extensions-확인하기)도 확인해. 데이터, 좌표, Unity 로드, 오프라인 투영, 실제 게임, HMD에서 어디까지 확인했는지 밝혀. **`--final`은 색 공간을 보지 않아.** 게임 화면으로 못 본 색은 미확인으로 남겨.
+```json
+{"sha256":"번들 파일의 SHA-256","crc":305419896,"colorSpace":"Linear","platform":"StandaloneWindows64","loaded":true,"supported":true,"materialsLinked":true,"resets":true,"floatProperties":["_Clock","_Presence"],"entries":["assets/lantern/stage.prefab","assets/lantern/world.mat","assets/lantern/letter.mat"]}
+```
+
+위는 `bundle-check.json`의 예야. **Unity에서 확인한 것만 `true`로 적어.** `entries`는 다시 연 번들의 경로 전부, `floatProperties`는 채보가 바꿀 Float 속성이야. `loaded`는 CRC로 다시 열림, `supported`는 셰이더가 모두 지원됨, `materialsLinked`는 프리팹이 `entries`의 재질을 그대로 씀, `resets`는 그 속성의 기본값이 모두 0이라는 뜻이야. 다른 항목을 더 적어도 돼.
+
+이 검사기의 Vivify 범위는 **프리팹 하나와, 0에서 시작해 0으로 돌아오는 Float 속성으로 바꾸는 재질**이야. `entries`의 재질은 저마다 `_Presence`로 나타나고 사라져야 해. 다른 구조는 해당 번들의 참조·타입과 정리를 별도 검사하고 [ZIP 구성](checks.md#vivify와-noodle-extensions-확인하기)도 확인해. 데이터, 좌표, Unity 로드, 오프라인 투영, 실제 게임, HMD에서 어디까지 확인했는지 밝혀. **`--final`은 색 공간을 보지 않아.** 게임 화면으로 못 본 색은 미확인으로 남겨.

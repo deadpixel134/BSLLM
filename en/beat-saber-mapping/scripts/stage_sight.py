@@ -14,7 +14,7 @@ from pathlib import Path
 import sys
 
 import numpy as np
-from stage_audit import audit, binding, plain, read, same_play
+from stage_audit import DRAFT_HELP, audit, binding, plain, read, same_play
 from stage_motion import jump_profile, map_jump
 from stage_cues import Clock, clean, require, vec
 from stage_shapes import Scene, Unread, runs
@@ -576,10 +576,10 @@ def note_chart(chart):
 
 def measure(before, after, original, info, name, span, *, proof=None, bundle=None, fps=60,
             near=2.7, far=None, pad=None, cfg=None, prefix="", hud_depth=None, overlays=(), motion=False,
-            player_offset=0., jump_distance=None, height_offset=0., camera_clip=None):
-    same_play(before, after, original, info, name)
+            player_offset=0., jump_distance=None, height_offset=0., camera_clip=None, draft=False):
+    same_play(before, after, original, info, name, draft)
     if proof is not None:
-        audit(before, after, original, info, name, proof, bundle)
+        audit(before, after, original, info, name, proof, bundle, draft=draft)
     mode, diff = binding(info, name)
     if before.get("njsEvents") or before.get("rotationEvents") or info.get("_shuffle"):
         raise NotJudged("Changing NJS, lane rotation or shuffle moves the notes in ways this tool does not follow")
@@ -674,9 +674,14 @@ def measure(before, after, original, info, name, span, *, proof=None, bundle=Non
     missing -= sampled
     unread = scene.unread(prefix)
     if unread and not sampled and not missing:
+        own = after.get("customData") or {}
+        bundled = any(r["what"] == "Vivify objects" for r in unread) and not (
+            own.get("fakeObstacles") or any("geometry" in e for e in own.get("environment", ())))
         raise NotJudged("No shape in this interval could be read. "
                         + ". ".join(f"{r['what']} ×{r['count']}: {r['why']}" for r in unread)
-                        + ". This is not a pass. Look at pictures of the stage with its notes and report what was not seen")
+                        + (". This is not a pass. The whole stage has no shapes or walls, so do not repeat this for other spans. "
+                           "One run of stage_backdrop.py on the merged folder checks every difficulty" if bundled else
+                           ". This is not a pass. Look at pictures of the stage with its notes and report what was not seen"))
     require(sampled or missing or not prefix, "No shape with this prefix in this interval")
     require(set(overlays)==matched_overlays, "An overlay prefix did not match a visible track")
     clipped = [dict(track=tag, events={kind: dict(frames=len(f), first=round(min(f)/fps, 5), last=round(max(f)/fps, 5))
@@ -755,6 +760,7 @@ def main():
     p.add_argument("after", type=Path)
     p.add_argument("--span", nargs=2, type=float, required=True, metavar=("START_SEC","END_SEC"))
     p.add_argument("--proof", type=Path)
+    p.add_argument("--draft-info", action="store_true", help=DRAFT_HELP)
     p.add_argument("--fps", type=int, default=60)
     p.add_argument("--pad", type=float, help="Note margin only, in degrees. No HUD padding.")
     p.add_argument("--hud-depth", type=float, help="Measured panel depth in metres. Default uses the preset.")
@@ -778,7 +784,7 @@ def main():
         out = check(a.before, a.after, a.span, a.proof, fps=a.fps, pad=a.pad, near=a.near, far=a.far,
                     cfg=read(a.preset), prefix=a.prefix, hud_depth=a.hud_depth, overlays=a.over_hud, motion=a.motion,
                     player_offset=a.player_offset, jump_distance=a.jump_distance, height_offset=a.height_offset,
-                    camera_clip=a.camera_clip)
+                    camera_clip=a.camera_clip, draft=a.draft_info)
         shown = out if a.all else brief(out)
         print(json.dumps(shown, ensure_ascii=False, indent=2, allow_nan=False))
         if "notShown" in shown:

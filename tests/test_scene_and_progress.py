@@ -219,7 +219,15 @@ class Cases(Fixture):
             with self.assertRaisesRegex(ValueError, message) as error:
                 finish()
             self.assertNotIn("Shall", str(error.exception))
-        self.lyric_record(lines, [(b, text, "track:glyph-0") for b, text in lines])
+        self.lyric_record(lines, [(b, text, "track:glyph-0", 7) for b, text in lines])   # The second would leave before it comes.
+        with self.assertRaisesRegex(ValueError, "line 2: a line leaves after") as error:
+            finish()
+        self.assertNotIn("Shall", str(error.exception))
+        for whole in (1, 7.5, 8):   # Its last word cannot come in before it starts or once it has left.
+            self.lyric_record(lines, [(2, lines[0][1], "track:glyph-0", 7.5, whole), (12, lines[1][1], "track:glyph-0")])
+            with self.assertRaisesRegex(ValueError, "line 1: the beat its last word is in"):
+                finish()
+        self.lyric_record(lines, [(2, lines[0][1], "track:glyph-0", 7.5), (12, lines[1][1], "track:glyph-0", 20, 14)])
         finish()
         self.assertEqual(self.progress().status()["stage"]["state"], "ready")
 
@@ -244,6 +252,30 @@ class Cases(Fixture):
         build(self.root / "1.zip", edit=edit)
         judge(self)
         self.cli("--final")
+
+    def test_a_wrong_lyric_beat_or_scene_is_named(self):
+        """A worker compared the words at a beat without lettering and was only told to compare them."""
+        plan = self.sr.scene_review.plan
+        cue = dict(sound="Voice", change="Frame opens", target="track:frame")
+        row = dict(lyrics=dict(mode="stage", reason="A returning call", beat=50, wordsOnly="A plain line", withReaction="A line on the bell"),
+                   scenes=[dict(cue, beat=2.25, words="track:call"), dict(cue, beat=50), dict(cue, beat=52.55573, words="track:call")],
+                   development="The same singer returns", decision="skip")
+        for beat in (50, None):
+            row["lyrics"]["beat"] = beat
+            with self.assertRaisesRegex(ValueError, rf"lyrics\.beat is {beat}\..*: 2\.25, 52\.55573$"):
+                plan(row, complete=True)
+        row["lyrics"]["beat"] = 52.55573
+        plan(row, complete=True)
+        row["lyrics"]["withReaction"] = "a plain line "
+        with self.assertRaisesRegex(ValueError, "not in the same words"):
+            plan(row, complete=True)
+        row["lyrics"]["withReaction"] = "A line on the bell"
+        for change, named in ((dict(change=" "), "Scene 2: check change\\."), (dict(beat=1, target="frame"), "Scene 2: check beat, target\\."),
+                              (dict(sound="ok"), "Scene 2: check sound\\.")):
+            with self.assertRaisesRegex(ValueError, named):
+                plan({**row, "scenes": [row["scenes"][0], {**row["scenes"][1], **change}, row["scenes"][2]]}, complete=True)
+        with self.assertRaisesRegex(ValueError, "no scene names its lettering"):
+            plan({**row, "scenes": [row["scenes"][1]]}, complete=True)
 
     def test_video_lyrics_have_full_cues_and_need_playback(self):
         scene = self.sr.scene_review

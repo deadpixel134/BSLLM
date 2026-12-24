@@ -4,7 +4,7 @@ Follows the mods for Chroma geometry, Noodle Extensions walls, parent tracks, ke
 A shape that needs anything else is listed with the reason it was not read. Nothing is guessed.
 """
 from __future__ import annotations
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from functools import lru_cache
 import math
@@ -82,7 +82,7 @@ def ease(name, u):
 
 def points(value, library, prop):
     """Times, values, easings and curve marks of one point definition, inline or named."""
-    size = 1 if prop in ("dissolve", "time") else 3
+    size = dict(dissolve=1, time=1, color=4).get(prop, 3)
     if isinstance(value, str):
         if value not in library:
             raise Unread(f"Missing point definition {value}")
@@ -152,7 +152,7 @@ class Table:
 
 
 def blank(prop, count):
-    return np.zeros((count, 4 if prop in TURNS else 1 if prop == "dissolve" else 3))
+    return np.zeros((count, 4 if prop in TURNS or prop == "color" else 1 if prop == "dissolve" else 3))
 
 
 class Lane:
@@ -368,13 +368,13 @@ class Scene:
             bpm, njs, offset if own is None else own)["halfSeconds"])
         custom = chart.get("customData") or {}
         self.library = custom.get("pointDefinitions") or {}
-        self.lanes, self.paths = {}, {}
+        self.lanes, self.paths, self.colours = {}, {}, {}
         self.links, self.parents, self.missed = defaultdict(list), {}, []
         self.frames = lru_cache(maxsize=64)(lambda parent: parent.world(t, np.arange(len(t))))
         events = sorted(custom.get("customEvents") or (), key=lambda e: e["b"])
         for e in events:
             self.event(e, clock.second(e["b"]))
-        for lane in (*self.lanes.values(), *self.paths.values()):
+        for lane in (*self.lanes.values(), *self.paths.values(), *self.colours.values()):
             lane.close()
         self.prefabs(events)
         self.shapes = []
@@ -382,13 +382,13 @@ class Scene:
             if "geometry" in item:
                 if item.get("active") is not False:
                     self.add(f"environment[{i}]", item.get("track"), lambda name, item=item: Solid(
-                        self, name, item, single(item.get("track")), self.mesh(item["geometry"])))
+                        self, name, item, single(item.get("track")), self.mesh(item["geometry"])), item)
             elif self.moved(item):
                 self.miss("Built-in structures that were switched on, moved, resized or copied",
                           "Their shape is not in the chart", item.get("id", "?"))
         for i, row in enumerate(custom.get("fakeObstacles") or ()):
             self.add(f"fakeObstacles[{i}]", (row.get("customData") or {}).get("track"),
-                     lambda name, row=row: self.wall(name, row))
+                     lambda name, row=row: self.wall(name, row), row)
         for key in ("fakeColorNotes", "fakeBombNotes", "fakeBurstSliders"):
             for i, row in enumerate(custom.get(key) or ()):
                 _, hit, held, half = self.flight(row, row.get("tb", row["b"])-row["b"])
@@ -402,6 +402,8 @@ class Scene:
         if kind in ("AnimateTrack", "AssignPathAnimation"):
             group = self.lanes if kind == "AnimateTrack" else self.paths
             for track in names(d.get("track")):
+                if kind == "AnimateTrack" and "color" in d:
+                    self.colours.setdefault(track, Lane("color", self.library)).add(start, length, d)
                 for prop in MOVES & d.keys():
                     lane = group.get((track, prop))
                     if lane is None:
@@ -485,6 +487,16 @@ class Scene:
             raise Unread("worldPositionStays below another parent")
         return start, parent, stays
 
+    def below(self, track, top):
+        """Whether one of these tracks is top or hangs below it."""
+        seen, rows = set(), names(track)
+        while rows:
+            if top in rows:
+                return True
+            seen.update(rows)
+            rows = [p for n in rows for _, d, _ in self.links.get(n, ()) for p in names(d.get("parentTrack")) if p not in seen]
+        return False
+
     def carry(self, link, t, at, axes, spot):
         """Move local axes and positions along with the parent."""
         if link:
@@ -495,12 +507,13 @@ class Scene:
                 axes[on], spot[on] = m@axes[on], (m@spot[on][:, :, None])[:, :, 0]+p
         return axes, spot
 
-    def add(self, name, track, make):
-        """Name a shape after its track, or after its place in the chart."""
+    def add(self, name, track, make, source=None):
+        """Name a shape after its track, or after its place in the chart. The source is its entry there."""
         name = "+".join(names(track)) or name
         try:
             shape = make(name)
             if shape:
+                shape.source = source
                 self.shapes.append(shape)
         except Unread as err:
             self.miss("Shapes", str(err), name)
@@ -519,3 +532,61 @@ class Scene:
         return [dict(what=what, why=why, count=len(found), names=sorted({f[0] for f in found})[:3],
                      seconds=[round(min(f[1] for f in found), 3), round(max(f[2] for f in found), 3)])
                 for (what, why), found in rows.items()]
+
+
+def pictured(chart, clock, jump, bpm, offset, t, plain=(1, .19, .19, 1)):
+    """Every readable shape and wall at the increasing times t, to draw it. Also the scene, for what was not read.
+    A row holds the frame, the middle, three half axes, the colour with its opacity, the place of the type in MESH,
+    plus 10 when light falls on it, and the place of the shape in scene.shapes. plain is the colour of a wall without its own."""
+    custom = chart.get("customData") or {}
+    scene = Scene({**chart, "customData": {**custom, "fakeObstacles": []}}, clock, jump, bpm, offset, (t[0], t[-1]), t)
+    for key, rows in (("obstacles", chart.get("obstacles")), ("fakeObstacles", custom.get("fakeObstacles"))):
+        for i, row in enumerate(rows or ()):
+            track = (row.get("customData") or {}).get("track")
+            _, hit, held, half = scene.flight(row, row.get("d", 0))
+            # Most walls of a song are not up at any of a few seconds.
+            if bisect_left(t, hit-half-LEAD) < bisect_right(t, hit+held+half) or any(
+                    (x, "time") in scene.lanes for x in names(track)):
+                scene.add(f"{key}[{i}]", track, lambda name, row=row: scene.wall(name, row), row)
+
+    def tint(own, tracks, at, path=None):
+        """The colour at the times at. An animated one replaces the colour of the object."""
+        out = np.tile(np.array([*own, 1][:4], dtype=float), (len(at), 1))
+        moving = np.ones((len(at), 4)) if path is None else path
+        known = np.full(len(at), path is not None)
+        for track in tracks:
+            if track in scene.colours:
+                v, on = scene.colours[track].at(at)
+                moving[on] *= v[on]
+                known |= on
+        out[known] = moving[known]
+        return out
+
+    found, index, types = [], np.arange(len(t)), list(MESH)
+    for n, shape in enumerate(scene.shapes):
+        try:
+            use, spot, axes = shape.pose(t, index)
+            if not len(use):
+                continue
+            at = t[use]
+            if isinstance(shape, Wall):
+                own = shape.source.get("customData") or {}
+                path = (own.get("animation") or {}).get("color")
+                if path is not None:
+                    path = Table("color", [points(path, scene.library, "color")]).at(
+                        np.zeros(len(use), dtype=int), np.clip((at-shape.jump)/shape.flight, 0, 1))
+                colour, kind = tint(own.get("color") or plain, names(own.get("track")), at, path), 0
+                # A wall is a bright frame around a faint middle. A thin one is all frame.
+                colour[:, 3] = (.35+.65*np.clip(colour[:, 3], 0, 1))*shape.product("dissolve", at, [1])[:, 0]
+            else:
+                look = shape.source["geometry"].get("material") or {}
+                look = (custom.get("materials") or {}).get(look, {}) if isinstance(look, str) else look
+                shader = look.get("shader") or "Standard"
+                colour = tint(look.get("color") or (1, 1, 1), names(look.get("track")), at)
+                colour[:, 3] = np.clip(colour[:, 3], .1, 1) if shader == "TransparentLight" else 1   # Elsewhere this is glow.
+                kind = types.index(shape.source["geometry"]["type"])+10*(shader == "Standard")
+        except (ArithmeticError, IndexError, KeyError, TypeError, ValueError) as err:
+            scene.miss("Shapes", str(err) if isinstance(err, Unread) else f"Unexpected data, {type(err).__name__} {err}", shape.name)
+            continue
+        found.append(np.column_stack((use, spot, axes.transpose(0, 2, 1).reshape(-1, 9), colour, np.full(len(use), kind), np.full(len(use), n))))
+    return np.concatenate(found) if found else np.zeros((0, 19)), scene

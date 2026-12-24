@@ -1,8 +1,15 @@
 """Adversarial omissions in real temporary packages. These use the same CLI checks as delivery."""
+import contextlib
 from copy import deepcopy
 import importlib
+import importlib.util
+import io
 import json
-from unittest import TestCase
+import subprocess
+import sys
+from unittest import TestCase, skipUnless
+from unittest.mock import patch
+from zipfile import ZipFile
 
 from example_review import enroll, judge, lyric_files
 from test_request_scope import Fixture, build, save
@@ -199,7 +206,7 @@ class Proof(Fixture):
         self.cli()
         cue.update(beat=999)
         save(self.review, self.rows)
-        self.cli(ok=False)
+        self.assertIn("lyrics.beat is 999", self.cli(ok=False))
 
     def test_recurring_prop_and_orphan_tracks(self):
         events = [dict(b=i*4, t="InstantiatePrefab", d=dict(asset="assets/lens.prefab")) for i in range(5)]
@@ -219,6 +226,145 @@ class Proof(Fixture):
             dict(_beatsPerMinute=150), None, "A")
         self.assertEqual(details["longest"]["notes"], 20)
         self.assertEqual(details["rapidSameCellFraction"], .95)
+        brief = self.cli("--inspect", "1", "--brief")["comparisons"]
+        self.assertEqual(brief, result["comparisons"])
+        self.assertEqual(brief[0]["sameHands"], [1., 1.])
+        self.assertEqual(len(brief[0]["longestSame"]), 1)
+
+    def test_the_overlap_of_two_difficulties_names_its_place(self):
+        flow = importlib.import_module("edition.flow_review")
+        package, folder = self.work / "map.zip", self.work / "map"
+
+        def edit(info, rows, files):
+            """The second chart swaps hands from beat 5 to 10 and writes its beats with a tiny error. The third is a v2 file."""
+            data = json.loads(files["chart-1.dat"])
+            for n in data["colorNotes"]:
+                n.update(b=n["b"]+1e-6, c=n["c"] ^ (5 <= n["b"] < 10))
+            old = [dict(_time=n["b"], _type=n["c"], _lineIndex=0, _lineLayer=1, _cutDirection=0)
+                   for n in json.loads(files["chart-2.dat"])["colorNotes"] if n["b"] < 6]
+            files["chart-1.dat"] = json.dumps(data).encode()
+            files["chart-2.dat"] = json.dumps(dict(_version="2.6.0", _notes=old)).encode()
+
+        build(package, edit=edit)
+        with ZipFile(package) as z:
+            z.extractall(folder)
+        first, second = found = flow.other_charts(folder / "chart-0.dat")
+        self.assertEqual(found, flow.other_charts(package, "chart-0.dat"))
+        self.assertEqual([(r["file"], r["label"]) for r in found], [("chart-1.dat", "Expert++"), ("chart-2.dat", "Tech")])
+        self.assertEqual(first["sameHands"], .6)
+        self.assertEqual(first["longestSame"], [dict(firstBeat=0, lastBeat=4.75, attacks=20),
+                                                dict(firstBeat=10, lastBeat=12.25, attacks=10)])
+        self.assertEqual(second["sameHands"], .48)   # 24 of these 50 hits. The other chart repeats all of its own.
+        self.assertEqual(self.sr.pattern_review.repeated([(0, 0), (1, 1)], [(0, 0)])["sameHands"], [.5, 1.])
+        phrase, _ = flow.other_charts(folder / "chart-0.dat", start=5, end=10)
+        self.assertEqual((phrase["sameHands"], phrase["longestSame"]), (0, []))
+        out = io.StringIO()
+        with patch.object(sys, "argv", ["flow_review.py", str(folder / "chart-0.dat"), "--examples", "1"]), \
+                contextlib.redirect_stdout(out):
+            flow.main()
+        shown = json.loads(out.getvalue())["otherCharts"]
+        self.assertEqual([len(r["longestSame"]) for r in shown["charts"]], [1, 1])
+        self.assertIn("sameHands", shown["scope"])
+        (folder / "draft.dat").write_bytes((folder / "chart-0.dat").read_bytes())
+        self.assertEqual(flow.other_charts(folder / "draft.dat"), [])
+        (folder / "Info.dat").unlink()
+        self.assertEqual(flow.other_charts(folder / "chart-0.dat"), [])
+
+    def test_heights_show_a_flat_chart_a_jumpy_one_and_the_passage(self):
+        flow = importlib.import_module("edition.flow_review")
+        low = [dict(b=b, c=b % 2, x=1+b % 2, y=0, d=b//2 % 2) for b in range(32)]
+        jumpy = [dict(b=32+b, c=b % 2, x=1+b % 2, y=2*(b//2 % 2), d=1-b//2 % 2) for b in range(8)]
+        chart = dict(colorNotes=[*jumpy, *low, dict(b=60, c=0, x=0, y=1, d=8), dict(b=60, c=0, x=0, y=2, d=8),
+                                 dict(b=61, c=1, x=5, y=0, d=1)])   # A stack is one hit. A note outside the grid has no row.
+        found = flow.heights(chart)
+        self.assertEqual(found["beats"], {"0-32": "100/0/0 (32)", "32-64": "40/10/50 (10)"})
+        self.assertEqual((found["all"], found["upCuts"]), ("86/2/12 (42)", "80/0/20 (20)"))
+        self.assertEqual(flow.heights(chart, 40, 60), {})
+        self.assertEqual(flow.heights(chart, 24, 36), dict(all="83/0/17 (12)", upCuts="67/0/33 (6)", beats={"24-36": "83/0/17 (12)"}))
+        path = self.work / "one.dat"
+        path.write_text(json.dumps(dict(chart, version="3.3.0")), encoding="utf-8")
+        out = io.StringIO()
+        with patch.object(sys, "argv", ["flow_review.py", str(path)]), contextlib.redirect_stdout(out):
+            flow.main()
+        self.assertEqual({k: v for k, v in json.loads(out.getvalue())["rows"].items() if k != "scope"}, found)
+
+    def test_widths_count_the_lanes_of_doubles_and_the_longest_stretch_outside(self):
+        flow = importlib.import_module("edition.flow_review")
+
+        def both(b, left, right):
+            return [dict(b=b, c=c, x=lane-1, y=0, d=1) for c, lane in enumerate((left, right))]
+
+        alone = [dict(b=20+i, c=0, x=0, y=0, d=i % 2) for i in range(9)]   # One hand on its own lane is no stretch.
+        apart = [dict(b=9, c=0, x=0, y=0, d=0), dict(b=9.5, c=1, x=3, y=0, d=0)]
+        chart = dict(colorNotes=[*both(0, 2, 3), *both(1, 1, 2), *both(2, 2, 4), *both(3, 1, 4), *both(8, 1, 4), *apart, *alone])
+        self.assertEqual(flow.widths(chart), dict(doubles={"2": 2, "3": 1, "4": 2}, outside=dict(beats="8-9.5", notes=4)))
+        self.assertEqual(flow.widths(chart, 0, 3), dict(doubles={"2": 2, "3": 1}, outside={}))
+
+    def quick_check(self, *args):
+        """Run as a command, as a chart worker does."""
+        done = subprocess.run([sys.executable, "-B", "-X", "utf8", self.scripts/"flow_review.py", *map(str, args)],
+                              capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        return json.loads(done.stdout)
+
+    def test_diagonals_that_stick_out_are_listed_and_linked_ones_are_not(self):
+        package, folder = self.work/"map.zip", self.work/"map"
+        up, down, left, right, upleft, upright, downleft, downright = range(8)
+
+        def cuts(hand, start, step, *row):
+            return [dict(b=start+i*step, c=hand, x=lane-1, y=0, d=d) for i, (lane, d) in enumerate(row)]
+
+        notes = [*cuts(1, 8, 1, (3, down), (3, up), (3, downright), (3, up), (3, down)),       # One slant between vertical cuts.
+                 *cuts(0, 20, .5, (2, upleft), (2, down), (2, up), (2, downright)),              # A short run slants at both ends.
+                 *cuts(0, 40, 1, (1, upright)), *cuts(1, 44, 1, (4, upleft)),                    # Inward on the outer lanes.
+                 *cuts(0, 60, 1, (2, down), (1, upleft), (2, downright), (1, upleft), (2, down)),  # Out and back on one slant.
+                 *cuts(1, 70, 1, (3, down), (3, up), (4, downright), (4, up), (4, down)),       # A lone slant along the hand's way,
+                 *cuts(1, 80, 1, (3, down), (3, up), (4, downleft), (4, up), (4, down)),        # and one against it.
+                 *cuts(0, 90, 1, (1, downleft), (1, upright), (1, downleft))]                    # Inward, but linked on its slant.
+
+        def edit(info, rows, files):
+            info["_beatsPerMinute"] = 120
+            files["chart-0.dat"] = json.dumps(dict(json.loads(files["chart-0.dat"]), colorNotes=sorted(notes, key=lambda n: n["b"]))).encode()
+
+        build(package, edit=edit)
+        with ZipFile(package) as z:
+            z.extractall(folder)
+        found = self.quick_check(folder/"chart-0.dat")["diagonals"]
+        self.assertEqual(found, self.quick_check(package, "--member", "chart-0.dat")["diagonals"])
+        found.pop("scope")
+        self.assertEqual(found, dict(alone=dict(notes=2, R="10 82"), inward=dict(notes=2, L="40", R="44"),
+                                     inRun=dict(notes=2, L="20 21.5")))
+        self.assertEqual(self.quick_check(folder/"chart-0.dat", "--start", 41)["diagonals"]["inward"], dict(notes=1, R="44"))
+        (folder/"Info.dat").unlink()
+        self.assertIsInstance(self.quick_check(folder/"chart-0.dat")["diagonals"], str)
+
+    @skipUnless(importlib.util.find_spec("numpy"), "Needs NumPy")
+    def test_hidden_notes_are_listed_by_passage(self):
+        """A bottom ↓, middle ↑, bottom ↓ on one lane hides its last cut."""
+        package, folder = self.work/"map.zip", self.work/"map"
+
+        def edit(info, rows, files):
+            info["_beatsPerMinute"] = 120
+            data = json.loads(files["chart-0.dat"])
+            data["colorNotes"] = [dict(b=b+i/4, c=1, x=2, y=y, d=1-y) for b in (8, 9, 40) for i, y in enumerate((0, 1, 0))]
+            data["colorNotes"].append(dict(b=60, c=0, x=1, y=0, d=1, customData=dict(track="turn")))
+            files["chart-0.dat"] = json.dumps(data).encode()
+
+        def hidden(*args):
+            return self.quick_check(*args)["hidden"]
+
+        build(package, edit=edit)
+        with ZipFile(package) as z:
+            z.extractall(folder)
+        found = hidden(package, "--member", "chart-0.dat")
+        self.assertEqual(found, hidden(folder/"chart-0.dat"))
+        self.assertEqual((found["notes"], found["moving"], [p["beats"] for p in found["passages"]]), (3, 1, ["8.5-9.5", "40.5-40.5"]))
+        cells = dict(en="lane 3 middle → lane 3 bottom", ko="3열 중단 → 3열 하단")[self.lang]
+        self.assertEqual({p["cells"] for p in found["passages"]}, {cells})
+        self.assertTrue(all(0 < p["left"] < .16 for p in found["passages"]), found)
+        self.assertEqual([p["beats"] for p in hidden(folder/"chart-0.dat", "--start", 30)["passages"]], ["40.5-40.5"])
+        (folder/"Info.dat").unlink()
+        self.assertIsInstance(hidden(folder/"chart-0.dat"), str)
 
 
 class English(Proof, TestCase):

@@ -49,12 +49,16 @@ def requirement_status(*, average=None, minimum=None, stars=None, estimate=None)
     return result
 
 
+NO_ESTIMATE = "Stars were not compared, because the finished chart has no estimate. Give it with --estimate. --stars and --required-stars are target ranges."
+
+
 def add_options(parser):
     parser.add_argument("--json", action="store_true", help="Return a structured check, including approval status")
     parser.add_argument("--min-nps", type=Fraction, help="Required average, independent of the forecast")
     parser.add_argument("--actual-average", nargs=2, type=Fraction, metavar=("NOTES", "SECONDS"),
                         help="Supply results when no average forecast was given")
-    parser.add_argument("--required-stars", nargs=2, type=Fraction, metavar=("LOW", "HIGH"))
+    parser.add_argument("--required-stars", nargs=2, type=Fraction, metavar=("LOW", "HIGH"),
+                        help="Range the user insists on. The finished chart goes into --estimate")
 
 
 def assessment(args, rows):
@@ -78,7 +82,8 @@ def assessment(args, rows):
                                   stars=args.required_stars, estimate=args.estimate)
     return dict(metrics=metrics, requirements=required, borderline=required.get("stars") == "uncertain",
                 confirmationRequired=any(m["confirmationRequired"] for m in metrics.values()),
-                requirementsMet=all(s == "met" for s in required.values()) if required else None)
+                requirementsMet=all(s == "met" for s in required.values()) if required else None,
+                **({} if args.estimate or not (args.stars or args.required_stars) else dict(note=NO_ESTIMATE)))
 
 
 def main():
@@ -87,7 +92,8 @@ def main():
                         metavar=("LOW", "HIGH", "NOTES", "SECONDS"))
     parser.add_argument("--peak", nargs=3, type=Fraction,
                         metavar=("LOW", "HIGH", "NOTES_IN_5S"))
-    parser.add_argument("--stars", nargs=2, type=Fraction, metavar=("LOW", "HIGH"))
+    parser.add_argument("--stars", nargs=2, type=Fraction, metavar=("LOW", "HIGH"),
+                        help="Agreed forecast. The estimate of the finished chart goes into --estimate")
     parser.add_argument("--estimate", nargs="+", type=Fraction, metavar="STAR",
                         help="One estimate or the lower and upper bounds of the finished chart")
     add_options(parser)
@@ -111,8 +117,6 @@ def main():
     if args.stars:
         if args.estimate:
             rows.append(("Estimated BeatLeader ★", *args.stars, args.estimate[0], args.estimate[-1]))
-        elif not args.json:
-            print("No BeatLeader estimate available. Skipping this comparison.")
 
     try:
         result = assessment(args, rows)
@@ -121,6 +125,8 @@ def main():
     if args.json:
         print(json.dumps(result, allow_nan=False))
         return
+    if "note" in result:
+        print("No BeatLeader estimate available. Skipping this comparison. Give one with --estimate. --stars and --required-stars are target ranges.")
     if result["requirements"]:
         print("Required:", json.dumps(result["requirements"]))
     if result["metrics"].get("stars", {}).get("relation") == "uncertain":

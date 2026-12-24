@@ -7,8 +7,8 @@ Run commands from the directory containing SKILL.md, preferably with Python 3.12
 | [Stage decisions](stage-review.md) without downloads, [layout and export](stage-scene.md), SVG, environment inspection, [variant inventory](stage-readability.md), chart checks | Python standard library |
 | [Review files](quality.md) | Standard library for SVG, Pillow or FFmpeg for raster images, FFmpeg for video |
 | Time-ordered frames and scene comparisons | NumPy and Pillow, plus FFmpeg for audio and video files |
-| Unattended video acquisition | yt-dlp executable or Python module (`yt_dlp`), ffprobe on PATH or via `FFPROBE`, FFmpeg for merging separate streams |
-| [Practice Lightshow](../scripts/stage_demo.py) and [audio level](audio-levels.md) | FFmpeg from the `FFMPEG` environment variable, PATH or `C:/ffmpeg/bin` on Windows. Use a build with libvorbis for encoding and ebur128 for measurement. |
+| Video acquisition | yt-dlp executable or Python module (`yt_dlp`), Deno or Node for YouTube, ffprobe on PATH or via `FFPROBE`, FFmpeg for merging separate streams |
+| [Practice Lightshow](../scripts/stage_demo.py) and [audio level](audio-levels.md) | FFmpeg. Every tool looks in the `FFMPEG` environment variable, PATH and `C:/ffmpeg/bin` on Windows, so look there too when you call it by hand. Use a build with libvorbis for encoding and ebur128 for measurement. |
 | [Projection](../scripts/stage_sight.py), caption sampling, motion reviews, `stage_variants --span` | NumPy |
 | [Local video alignment](../scripts/stage_sync.py), `map_loudness --compare` | FFmpeg, NumPy and SciPy |
 | [Empty background and built-in light candidates](stage-focus.md#fix-empty-background-or-built-in-lights-only-under-these-conditions) | Unity 2021.3 on Windows, NumPy, SciPy and Pillow, plus UnityPy to read environments. Without them report the result as unverified. |
@@ -52,20 +52,21 @@ Use this table instead of opening the source. Times are seconds of the recording
 | `lettering(stage, label, line, start, end, rgb, …)` | From `stage_lettering`. Split a line when total width × `height` exceeds 28. |
 | `layer()`, `requirements()`, `merge(chart)` | Return the authored part, the needed mods and a new merged chart. |
 
-`stage_audit.py before.dat after.dat` needs the same filename in two folders, each with an `Info.dat`. It checks that
+`stage_audit.py before.dat after.dat` needs the same filename in two folders, each with an `Info.dat`. **When chart and stage are made side by side, give the chart worker's folder first, as it is, with `--draft-info`.** Its Info.dat has a temporary environment and preview, which stop the audit without that option. Difficulty, NJS, jump offset, tempo and audio must still match, and every other difference is listed under `infoChanges`. The audit checks that
 
 - notes, walls, BPM events and existing effects are unchanged
-- lights and rotation are off at the end, and shapes and prefabs disappear
+- lights (including fades and transitions) and laser spins are off at the end, and shapes and prefabs disappear. Ring rotations (`et=8`) are individual triggers with no off command. Check each entry in `unverifiedLights` separately by type (`et`), value (`i`) and beat (`b`).
 - used mods are declared in `Info.dat` and occupied light groups stay untouched
 - `_songTimeOffset` is 0. Otherwise compare the beats separately
+- with Vivify, the [`bundle-check.json`](#build-a-vivify-bundle-in-linear-color) given with `--proof` belongs to that bundle, and every material shows and hides
 
 Errors starting with `Unsupported …` or `Review …` mean that **this tool cannot check that form**. They are no verdict of a defect. Do not change the stage just to pass. Check parts made without `Stage` with `stage_review.py` and on the picture, and leave what you did not see as unverified.
 
 **Before saving `ready`** do the following.
 
 1. Build a trial ZIP in a new folder and get it through `python -B scripts/stage_review.py DIR --inspect 7 --packages THAT_FOLDER` (song 7). A role that is not `ready` yet and a star estimate that belongs to the merged file only appear in `waiting` and block nothing. If there is no chart yet, write `--inspect` in `--next` and the lead runs it first, right after merging.
-2. Look at moving objects and lyrics of two or more lines at full size. Fix whatever pokes through, floats or smears.
-3. Remove spinning rings, lights in front and people that are still there, or note the reason.
+2. Look at moving objects and lyrics of two or more lines at full size. Fix whatever pokes through, floats or smears, and lettering that the game's structures cover or the color behind it swallows. Look at things with an edge, such as light shafts, bands and star fields, with `--vfov 100` too. A headset shows more than the usual picture and the end can look cut with a knife. Fade it out or extend it beyond the view.
+3. Remove spinning rings, lights in front and people that are still there, or note the reason. For rings and lights that do not cover [a stage of lyrics or objects](stage-review.md#choose-what-carries-the-song), “the game's environment stays as it is” is enough. Compare every passage you covered once more with the view without that picture.
 
 ## Build a Vivify bundle in linear color
 
@@ -74,7 +75,23 @@ The game renders in linear color. Colors chosen in a Gamma project can look brig
 - In a new project set `PlayerSettings.colorSpace = ColorSpace.Linear` before importing assets. Read it again right before building and stop if it differs.
 - For an existing tool or bundle, read `m_ActiveColorSpace` in `ProjectSettings/ProjectSettings.asset` (0 Gamma, 1 Linear). If it is Gamma, fix the project, rebuild every bundle made with it and set the colors again. Colors of a bundle with unknown settings are unverified.
 - Choose colors from a linear render. Unity converts material Color properties and sRGB textures. Colors written in shaders, vectors, global colors and vertex colors may pass through unchanged. Convert only those, once.
-- Record the setting as `colorSpace` in the [bundle report](handoffs.md#divide-the-work). `--final` does not check it.
+- `--final` does not check the color space. Record it as `colorSpace` in the report below.
+
+**Put only [the chosen center](stage-review.md#choose-what-carries-the-song) into the bundle.** When lyrics or objects carry the song, build no sky, ground or room.
+
+**After building, let the script reopen the bundle with its CRC and write what it confirmed to `bundle-check.json`.** Use this one file for the [handoff](handoffs.md#divide-the-work) and for `stage_audit.py --proof`.
+
+```json
+{"sha256":"SHA-256 of the bundle file","crc":305419896,"colorSpace":"Linear","platform":"StandaloneWindows64","loaded":true,"supported":true,"materialsLinked":true,"resets":true,"floatProperties":["_Clock","_Presence"],"entries":["assets/lantern/stage.prefab","assets/lantern/world.mat","assets/lantern/letter.mat"]}
+```
+
+```text
+python -B scripts/stage_audit.py "A/chart/ExpertPlusStandard.dat" "A/ExpertPlusStandard.dat" --draft-info --proof "A/bundle-check.json" --end 130
+```
+
+**Write `true` only for what Unity confirmed.** `entries` lists every path of the reopened bundle, `floatProperties` the Float properties the chart changes. `loaded` means it reopened with the CRC, `supported` that every shader is supported, `materialsLinked` that the prefab uses the very materials in `entries`, and `resets` that those properties default to 0. More fields are fine.
+
+The audit covers one prefab and materials changed through Float properties that start and end at 0. Each material in `entries` must show and hide with `_Presence`. Check other structures separately.
 
 ## Align the source and check the exported stage
 

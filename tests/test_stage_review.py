@@ -572,6 +572,53 @@ class ReviewCases:
         run()
         self.assert_offline()
 
+    def test_interactive_fetch_prints_the_files_and_leaves_the_review_alone(self):
+        run = self.mock_media()
+        save(self.sources, self.batch)
+        self.record_request()
+        run("--init")
+        before = self.review.read_bytes()
+        clip = self.batch["11"]["video"]
+        shown = json.loads(run("--fetch"))
+        self.assertEqual((self.attempts, shown["seconds"]), ([self.key(clip)], {"11": [12]}))
+        self.assertTrue(Path(*shown["media"]["11"]).is_file())
+        self.assertEqual(self.review.read_bytes(), before)
+        self.unavailable.add(self.key(clip))
+        self.assertIn("11: video 1: Reference unavailable", run("--fetch", ok=False))
+        self.attempts.clear()
+        save(self.scope, dict(json.loads(self.scope.read_text(encoding="utf-8")), downloads="forbid"))
+        self.assertIn("forbids", run("--fetch", ok=False))
+        self.assertEqual(self.attempts, [])
+
+    def test_youtube_gets_a_javascript_runtime_that_is_installed(self):
+        self.isolated_installer()
+        import stage_media
+
+        present, refused = {"yt-dlp"}, ValueError("yt-dlp exited 1. ERROR: unable to download video data: HTTP Error 403: Forbidden")
+        calls = []
+
+        def run(command, timeout, cwd=None):
+            calls.append(command)
+            if "--help" in command:
+                return self.usage
+            if cwd is None:
+                raise refused
+            (cwd/"video.mp4").write_bytes(b"clip")
+
+        with patch.object(stage_media.shutil, "which", side_effect=lambda name: name if name in present else None), \
+                patch.object(stage_media, "binary", return_value=None), patch.object(stage_media, "run", side_effect=run):
+            for number, (usage, more, wanted) in enumerate((("--js-runtimes RUNTIME", [], []), ("--js-runtimes RUNTIME", ["node", "qjs"], ["node", "quickjs"]),
+                                                            ("an older version", [], []))):
+                self.usage = usage
+                present.update(more)
+                work = self.root/str(number)
+                work.mkdir()
+                stage_media.download("https://www.youtube.com/watch?v=VideoTest01", work)
+                named = [word for flag, word in zip(calls[-1], calls[-1][1:]) if flag == "--js-runtimes"]
+                self.assertEqual(named, wanted)
+            with self.assertRaisesRegex(ValueError, "403.*Deno or Node"):
+                stage_media.download("https://www.youtube.com/watch?v=VideoTest01", None)
+
     def test_install_check_requires_batch_review_before_writes(self):
         install_map, levels = self.isolated_installer()
         audio = self.root / "01.zip"

@@ -30,6 +30,8 @@ class Fixture:
         import numpy
         from PIL import Image, ImageDraw
         Image.init()
+        if importlib.util.find_spec("scipy"):
+            importlib.import_module("scipy.ndimage")
         self.work = Path(self.enterContext(TemporaryDirectory())).resolve()
         self.scripts = Path(__file__).resolve().parents[1]/self.lang/"beat-saber-mapping/scripts"
         self.enterContext(patch.object(sys, "path", [str(self.scripts), *sys.path]))
@@ -71,6 +73,25 @@ class Fixture:
         for bad in (dict(rotationEvents=[{}]), dict(colorNotes=[dict(one, customData={"track":"a"})])):
             with self.assertRaises(ValueError):
                 report(**bad)
+
+    def test_a_middle_note_hides_the_next_one_in_its_lane_and_the_lane_outside(self):
+        m = importlib.import_module("stage_notes")
+        info, entry = {"_beatsPerMinute": 120}, {"_noteJumpMovementSpeed": 16}
+
+        def late(first, then, gap=.25, **more):
+            """Notes hidden until shortly before their hit. Lanes and rows count from 1, a quarter beat is an eighth of a second."""
+            notes = [dict(c=1, x=x-1, y=y-1, d=1, b=b) for b, (x, y) in ((4, first), (4+gap, then))]
+            notes[0].update(more)
+            return m.overtaken(info, entry, dict(version="3.2.0", colorNotes=notes))
+
+        for first, then in (((3, 2), (3, 1)), ((3, 2), (4, 1)), ((2, 2), (2, 1)), ((2, 2), (1, 1)), ((3, 2), (3, 3))):
+            (row,), moving = late(first, then)
+            self.assertEqual((row["by"]["b"], row["note"]["b"], moving), (4, 4.25, 0))
+            self.assertAlmostEqual(row["left"], .125, delta=.03)
+        for first, then in (((4, 2), (3, 1)), ((1, 2), (2, 1)), ((3, 3), (3, 1)), ((3, 1), (3, 2)), ((3, 2), (3, 2)), ((3, 2), (2, 1))):
+            self.assertEqual(late(first, then), ([], 0), (first, then))
+        self.assertEqual(late((3, 2), (3, 1), gap=1), ([], 0))   # half a second is enough to read it
+        self.assertEqual(late((3, 2), (3, 1), customData=dict(coordinates=[0, 1])), ([], 1))
 
     def test_tip_and_centre_on_different_frames(self):
         m = importlib.import_module("stage_notes")
@@ -297,6 +318,47 @@ class Fixture:
         self.assertEqual((missed["sampled"], missed["inspect"]), (0, []))
         with self.assertRaises(ValueError):
             review(full, frames[::-1])
+
+    def test_letters_that_sink_into_what_lies_behind_them(self):
+        """Ten signs of 30 pixels with strokes of 5, as in a picture of 1280x720, over different backgrounds."""
+        if not importlib.util.find_spec("scipy"):
+            self.skipTest("Install SciPy to test captions")
+        import numpy as np
+        from PIL import Image, ImageDraw
+        c = importlib.import_module("stage_contrast")
+
+        def four(back, letter="white", outline=None, size=1, stroke=5, hidden=False):
+            """The picture, the same without letters, the letters over black and over white."""
+            behind = Image.new("RGB", (1280, 720), back) if isinstance(back, str) else back
+            views = [behind.copy(), behind, Image.new("RGB", behind.size), Image.new("RGB", behind.size, "white")]
+            for view in (views[2:] if hidden else (views[0], *views[2:])):
+                pen = ImageDraw.Draw(view)
+                for x in range(400, 850, 45):
+                    for box in ((x, 300, x+stroke, 330), (x, 300, x+25, 300+stroke)):
+                        if outline:
+                            pen.rectangle((box[0]-1, box[1]-1, box[2]+1, box[3]+1), fill=outline)
+                        pen.rectangle(box, fill=letter)
+            return [np.asarray(v.resize((1280//size, 720//size), Image.BOX)) for v in views]
+
+        moon = Image.new("RGB", (1280, 720))
+        ImageDraw.Draw(moon).ellipse((620, 120, 1020, 520), fill="#fff3c0")
+        for size in (1, 2):
+            for good in (four("black", size=size), four("#203060", size=size), four("#f0f0f0", "#202020", size=size),
+                         four("black", stroke=24, size=size)):
+                self.assertEqual(c.sunken(*good), dict(share=0, boxes=[]))
+            # White on a pale plate. A hairline outline is there, but not to be seen in passing.
+            for bad in (four("#f0f0f0", size=size), four("#f0f0f0", outline="#303030", size=size), four("#ff9aa8", "#ff7a88", size=size),
+                        four("black", hidden=True, size=size)):
+                found = c.sunken(*bad)
+                self.assertGreater(found["share"], .95)
+                self.assertEqual(len(found["boxes"]), 1)
+                left, top, right, bottom = (v*size for v in found["boxes"][0])
+                self.assertTrue(370 < left <= 402 and 270 < top <= 302 and 825 <= right < 870 and 328 <= bottom < 360, found)
+            half = c.sunken(*four(moon, size=size))   # The last five of the ten lie on the moon.
+            self.assertTrue(.3 < half["share"] < .6 and len(half["boxes"]) == 1, half)
+            self.assertTrue(600 < half["boxes"][0][0]*size < 680, half)
+        dark, light = np.zeros((720, 1280, 3), np.uint8), np.full((720, 1280, 3), 255, np.uint8)
+        self.assertIsNone(c.sunken(dark, dark, dark, light))
 
     def test_cut_symbols_follow_the_grid_and_offset(self):
         from PIL import Image, ImageDraw

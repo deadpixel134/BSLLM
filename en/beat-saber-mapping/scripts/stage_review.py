@@ -110,10 +110,25 @@ def initialize(folder, flag, refresh):
     return dict(mode=scope["mode"], songs=len(active), pending=list(rows))
 
 
+def collect(folder, scope, active):
+    """Interactive work downloads what the user agreed to. The review stays as it is, so print the paths and lengths to fill it in."""
+    media, seconds, errors = {}, {}, []
+    for key, source in active.items():
+        if footage := request.available(scope, source):
+            try:
+                found = stage_media.acquire(folder, footage)
+                media[key], seconds[key] = [item["path"] for item in found], [item["duration"] for item in found]
+            except (OSError, ValueError) as err:
+                errors.append(f"{key}: {err}")
+    require(not errors, "\n".join(errors) + "\nFix the sources or tools and retry with --fetch")
+    return dict(media=media, seconds=seconds)
+
+
 def fetch(folder, *, local_only=False):
     scope, active, stamps = request.roster(folder)
-    require(scope["mode"] == "unattended" and local_only == (scope.get("downloads") == "forbid"),
-            "Use --fetch only for unattended downloads")
+    require(local_only == (scope.get("downloads") == "forbid"), "The request forbids downloads")
+    if scope["mode"] == "interactive":
+        return collect(folder, scope, active)
     original = (folder / REVIEW).read_bytes()
     rows = read(folder, REVIEW)
     require(rows.keys() == active.keys(), "Check the original roster before downloading")
@@ -596,7 +611,7 @@ def settled(folder, active, rows):
                for k, src in active.items())
 
 
-def check_package(folder, source, row, scope, song, *, materials=None, draft=False, legacy=False):
+def check_package(folder, source, row, scope, song, *, materials=None, draft=False, trial=False, legacy=False):
     path = folder / source["zip"]
     require(path.is_file() and not path.is_symlink(), f"Missing regular ZIP {path.name}")
     with ZipFile(path) as archive:
@@ -668,9 +683,10 @@ def check_package(folder, source, row, scope, song, *, materials=None, draft=Fal
                                         draft=draft, lyrics=words))
         if draft:
             if late:
-                # Merging changes the file, so its estimate can only be recorded once every role is ready.
-                require("waiting" in result, "\n".join(problem for _, problem in late))
-                result["waiting"]["ratings"] = "for the merged files, not for a trial: " + ", ".join(label for label, _ in late)
+                # The estimate belongs to the file that is delivered. A trial only lists it, whoever is ready.
+                require(trial or "waiting" in result, "\n".join(problem for _, problem in late))
+                result.setdefault("waiting", {})["ratings"] = ("for the merged files, not for a trial: " +
+                                                               ", ".join(label for label, _ in late))
             notes = {field: {q["file"]: q[field] for q in records if field in q} for field in ("coverage", "warnings")}
             return dict(**result, variants=records, movement=patterns, **({} if words is None else {"lyrics": spoken}),
                         **{field: found for field, found in notes.items() if found})
@@ -680,7 +696,8 @@ def check_package(folder, source, row, scope, song, *, materials=None, draft=Fal
 
 
 def inspect_song(folder, song, packages=None):
-    """Every check on one build. Before all roles are ready it lists them under waiting and gives no review form."""
+    """Every check on one build. Before all roles are ready it lists them under waiting and gives no review form.
+    A trial ZIP in a folder of its own also lists a missing star estimate there."""
     scope, active, stamps = request.roster(folder)
     require(song in active, "Unknown song or excluded ID")
     require(packages is not None or scope.get("task") != "chart", "Chart-only builds need --packages")
@@ -688,7 +705,8 @@ def inspect_song(folder, song, packages=None):
         require(packages.is_dir() and not folder.samefile(packages), "Keep trial and chart-only ZIPs in a separate folder")
     row = read(folder, REVIEW)[song]
     check_row(folder, active[song], row, stamps[song], scope, complete=True)
-    return check_package(packages or folder, active[song], row, scope, song, materials=folder, draft=True)
+    return check_package(packages or folder, active[song], row, scope, song, materials=folder, draft=True,
+                         trial=packages is not None and scope.get("task") != "chart")
 
 
 def comparison_source(src, path):
@@ -885,6 +903,7 @@ def brief_result(result):
             flow = details.get(item["file"], {})
             chart.update({k: flow[k] for k in ("clock", "longest", "denseWindow") if k in flow})
             out["charts"].append(chart)
+        out["comparisons"] = result["movement"]["comparisons"]
     elif "variants" in result:
         out["repeatGroups"] = {song: count for song, variants in result["variants"].items()
                                if (count := sum(len(v.get("repeatCandidates", ())) for v in variants))}
@@ -908,7 +927,7 @@ def main():
     modes.add_argument("--final", action="store_true", help="Compare every ZIP, chart and decision")
     modes.add_argument("--recheck", action="store_true",
                        help="Read-only look at an unchanged ZIP approved before the current checks. Never a completion")
-    modes.add_argument("--fetch", action="store_true", help="Retry acquisition in an unattended batch")
+    modes.add_argument("--fetch", action="store_true", help="Download the assigned videos, or retry an unattended batch")
     parser.add_argument("--unattended", action="store_true", help="Fetch all assigned footage at init or refresh")
     parser.add_argument("--packages", type=Path, help="Folder of a trial ZIP with --inspect, or of the final chart-only ZIPs")
     group = parser.add_argument_group("capture only")
